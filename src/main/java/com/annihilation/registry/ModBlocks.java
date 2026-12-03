@@ -1,0 +1,151 @@
+package com.annihilation.registry;
+
+import com.annihilation.Annihilation;
+import net.minecraft.block.AbstractBlock;
+import net.minecraft.block.Block;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.Item;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+
+/**
+ * 所有方块的注册。
+ *
+ * 约定：方块与其 BlockItem 同 id、成对注册。
+ * registerBlock() 会自动创建 BlockItem，并追加进 ModItems.MATERIALS_ENTRIES，
+ * 这样材料标签页里的方块会排在所有物品之后。
+ *
+ * 挖掘等级与镐可挖标签在 data/minecraft/tags/block 下维护：
+ * - mineable/pickaxe.json  —— 全部 27 个方块；
+ * - needs_stone_tool / needs_iron_tool / needs_diamond_tool。
+ */
+public final class ModBlocks {
+
+    private static int registeredCount;
+
+    /* 所有方块与对应 BlockItem，供数据生成（战利品表 / 模型 / 标签）遍历 */
+    public static final java.util.List<Block> BLOCKS = new java.util.ArrayList<>();
+    public static final java.util.List<Item> BLOCK_ITEMS = new java.util.ArrayList<>();
+    /** 已注册的方块数量（方块与 BlockItem 同 id，数量一致）。 */
+    public static int registeredCount() {
+        return registeredCount;
+    }
+
+    /* ===== 材料 ===== */
+
+    //材料块
+    public static final Block ANNIHILATION_BLOCK = metalBlock(10.0f, 100.0f);
+
+    //矿物
+    public static final Block COPPER_ORE = metalBlock(3.0f, 3.0f);
+
+    public static final Block TIN_ORE = metalBlock(3.0f, 3.0f);
+
+    public static final Block SILVER_ORE = metalBlock(3.0f, 3.0f);
+
+    public static final Block ALUMINIUM_ORE = metalBlock(3.0f, 3.0f);
+
+    public static final Block LEAD_ORE = metalBlock(3.5f, 3.0f);
+
+    public static final Block NICKEL_ORE = metalBlock(3.5f, 3.0f);
+
+    public static final Block CHROMIUM_ORE = metalBlock(3.5f, 3.0f);
+
+    public static final Block TUNGSTEN_ORE = metalBlock(4.5f, 6.0f);
+
+    public static final Block URANIUM_ORE = metalBlock(3.5f, 3.0f);
+
+    public static final Block LITHIUM_ORE = metalBlock(3.0f, 3.0f);
+
+    //金属块
+    public static final Block COPPER_BLOCK = metalBlock(3.0f, 6.0f);
+
+    public static final Block TIN_BLOCK = metalBlock(2.0f, 4.0f);
+
+    public static final Block SILVER_BLOCK = metalBlock(3.0f, 5.0f);
+
+    public static final Block ALUMINIUM_BLOCK = metalBlock(2.5f, 5.0f);
+
+    public static final Block LEAD_BLOCK = metalBlock(3.0f, 6.0f);
+
+    public static final Block NICKEL_BLOCK = metalBlock(4.0f, 6.0f);
+
+    public static final Block CHROMIUM_BLOCK = metalBlock(4.5f, 6.0f);
+
+    public static final Block TUNGSTEN_BLOCK = metalBlock(5.0f, 9.0f);
+
+    public static final Block LITHIUM_BLOCK = metalBlock(1.5f, 3.0f);
+
+    public static final Block STEEL_BLOCK = metalBlock(5.0f, 6.0f);
+
+    public static final Block ALUMINIUM_COPPER_BLOCK = metalBlock(3.5f, 6.0f);
+
+    public static final Block NICHROME_BLOCK = metalBlock(4.5f, 6.0f);
+
+    public static final Block TUNGSTEN_STEEL_BLOCK = metalBlock(6.0f, 9.0f);
+
+    public static final Block BASIC_ALLOY_BLOCK = metalBlock(5.0f, 6.0f);
+
+    public static final Block ADVANCED_ALLOY_BLOCK = metalBlock(5.5f, 7.0f);
+
+    public static final Block ANNIHILATION_ALLOY_BLOCK = metalBlock(10.0f, 100.0f);
+
+    /* ===== 注册 ===== */
+
+    public static void register() {
+        registerBlock("annihilation_block", ANNIHILATION_BLOCK);
+        registerBlock("copper_ore", COPPER_ORE);
+        registerBlock("tin_ore", TIN_ORE);
+        registerBlock("silver_ore", SILVER_ORE);
+        registerBlock("aluminium_ore", ALUMINIUM_ORE);
+        registerBlock("lead_ore", LEAD_ORE);
+        registerBlock("nickel_ore", NICKEL_ORE);
+        registerBlock("chromium_ore", CHROMIUM_ORE);
+        registerBlock("tungsten_ore", TUNGSTEN_ORE);
+        registerBlock("uranium_ore", URANIUM_ORE);
+        registerBlock("lithium_ore", LITHIUM_ORE);
+
+        registerBlock("copper_block", COPPER_BLOCK);
+        registerBlock("tin_block", TIN_BLOCK);
+        registerBlock("silver_block", SILVER_BLOCK);
+        registerBlock("aluminium_block", ALUMINIUM_BLOCK);
+        registerBlock("lead_block", LEAD_BLOCK);
+        registerBlock("nickel_block", NICKEL_BLOCK);
+        registerBlock("chromium_block", CHROMIUM_BLOCK);
+        registerBlock("tungsten_block", TUNGSTEN_BLOCK);
+        registerBlock("lithium_block", LITHIUM_BLOCK);
+        registerBlock("steel_block", STEEL_BLOCK);
+        registerBlock("aluminium_copper_block", ALUMINIUM_COPPER_BLOCK);
+        registerBlock("nichrome_block", NICHROME_BLOCK);
+        registerBlock("tungsten_steel_block", TUNGSTEN_STEEL_BLOCK);
+        registerBlock("basic_alloy_block", BASIC_ALLOY_BLOCK);
+        registerBlock("advanced_alloy_block", ADVANCED_ALLOY_BLOCK);
+        registerBlock("annihilation_alloy_block", ANNIHILATION_ALLOY_BLOCK);
+    }
+
+    /**
+     * 所有金属/矿物方块共用的基础设置。
+     * 硬度、抗爆按设计表填；需要镐来挖（工具类型，不是等级）。
+     */
+    private static Block metalBlock(float hardness, float resistance) {
+        return new Block(AbstractBlock.Settings.create()
+                .strength(hardness, resistance)
+                .requiresTool());
+    }
+
+    /**
+     * 注册方块 + 自动创建同 id 的 BlockItem。
+     * 和 ModItems.register(name, item) 对称：一个名字只管一个注册项。
+     */
+    private static void registerBlock(String name, Block block) {
+        Registry.register(Registries.BLOCK, Annihilation.id(name), block);
+        BlockItem item = new BlockItem(block, new Item.Settings());
+        Registry.register(Registries.ITEM, Annihilation.id(name), item);
+        BLOCKS.add(block);
+        BLOCK_ITEMS.add(item);
+        registeredCount++;
+    }
+
+    private ModBlocks() {
+    }
+}

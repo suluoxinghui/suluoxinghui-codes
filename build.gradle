@@ -1,0 +1,66 @@
+plugins {
+	// 版本固定在 gradle.properties 的 loom_version
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+repositories {
+	maven { url "https://maven.fabricmc.net/" }
+}
+
+dependencies {
+	// 版本号统一在 gradle.properties 里改
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "teamreborn:energy:4.1.0"
+	// Fabric API：提供物品栏分组、生物群系修改、生命周期事件等扩展 API
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+fabricApi {
+	configureDataGeneration {
+		// 数据生成需要客户端类（方块/物品模型、语言文件）
+		client = true
+		modId.set("annihilation")
+		// 使用 Loom 默认输出目录 src/main/generated，并自动加入 main 资源集。
+		// 不要把输出指到 src/main/resources：datagen 的缓存清理会删掉那里
+		// 不是本次生成的贴图等手写资源。
+	}
+}
+
+processResources {
+	def modVersion = project.version
+	inputs.property "version", modVersion
+
+	// 不用 filesMatching + expand：IDEA 自带构建器无法解析这种资源过滤，
+	// 会报 "Cannot resolve resource filtering of MatchingCopyAction"。
+	// 这里在任务结束时手动替换 ${version}，版本号仍只来自 gradle.properties。
+	def modJson = destinationDirectory.file("fabric.mod.json")
+	doLast {
+		def file = modJson.get().asFile
+		if (file.exists()) {
+			def text = file.getText('UTF-8').replace('${version}', modVersion.toString())
+			file.write(text, 'UTF-8')
+		}
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName"}
+	}
+}

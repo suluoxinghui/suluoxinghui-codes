@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    },
+    {
+      "item": "annihilation:aluminium_copper_ingot"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "annihilation:aluminium_copper_block"
+  }
+}

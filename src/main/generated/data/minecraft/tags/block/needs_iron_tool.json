@@ -1,0 +1,17 @@
+{
+  "values": [
+    "annihilation:silver_ore",
+    "annihilation:lead_ore",
+    "annihilation:nickel_ore",
+    "annihilation:chromium_ore",
+    "annihilation:uranium_ore",
+    "annihilation:lithium_ore",
+    "annihilation:silver_block",
+    "annihilation:lead_block",
+    "annihilation:nickel_block",
+    "annihilation:chromium_block",
+    "annihilation:lithium_block",
+    "annihilation:steel_block",
+    "annihilation:nichrome_block"
+  ]
+}
