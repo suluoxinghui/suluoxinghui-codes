@@ -1,0 +1,248 @@
+"""
+UEG / 流浪地球硬科幻 UI 设计系统色票与几何规范。
+支持 E1~E6 全时代主题扩展，所有颜色均为 (R, G, B, A) 或 #RRGGBB。
+"""
+
+from __future__ import annotations
+from typing import Dict, Any, Tuple
+
+THEMES: Dict[str, Dict[str, Any]] = {
+    "e1_industrial": {
+        "id": "e1_industrial",
+        "name": "E1 · 蒸汽重工业 (2044 试车台)",
+        "era_badge": "E1 // MK.I",
+        "serial_prefix": "UEG-IND-01",
+        "palette": {
+            "bg_outer": "#0B0E13",
+            "bg_panel": "#12171F",
+            "bg_subpanel": "#0E131A",
+            "bg_slot": "#090C11",
+            "bg_header": "#161D27",
+            "grid_dot": "#1E2733",
+            "border_dim": "#2B3645",
+            "border_mid": "#46566A",
+            "border_bright": "#7B8FA6",
+            "accent_primary": "#FF7A1A",      # 工业琥珀橙（行星发动机标志色）
+            "accent_secondary": "#FFB347",    # 高亮暖橙
+            "accent_glow": "#38D9FF",         # 辅助冰青
+            "energy_low": "#FF5E1A",
+            "energy_mid": "#FF9E1B",
+            "energy_high": "#FFD166",
+            "fluid_primary": "#8BE0FF",
+            "fluid_secondary": "#D8F6FF",
+            "status_ok": "#2EE59D",
+            "status_warn": "#FFB020",
+            "status_alert": "#FF2E43",        # MOSS 告警红
+            "status_idle": "#5C6E82",
+            "text_primary": "#E8F0F8",
+            "text_secondary": "#8B9EB3",
+            "text_muted": "#516173",
+            "hazard_dark": "#151920",
+            "hazard_light": "#D96A16",
+        },
+        "geometry": {
+            "chamfer_tl": 5,
+            "chamfer_tr": 9,
+            "chamfer_bl": 9,
+            "chamfer_br": 5,
+            "slot_size": 18,
+            "corner_bracket": 4,
+            "grid_step": 6,
+            "header_height": 18,
+        },
+    },
+    "e2_electric": {
+        "id": "e2_electric",
+        "name": "E2 · 电气化终端 (550A/550W)",
+        "era_badge": "E2 // MK.II",
+        "serial_prefix": "UEG-ELC-02",
+        "palette": {
+            "bg_outer": "#070B11",
+            "bg_panel": "#0D141F",
+            "bg_subpanel": "#0A1019",
+            "bg_slot": "#060A10",
+            "bg_header": "#101B2A",
+            "grid_dot": "#16263A",
+            "border_dim": "#1E344D",
+            "border_mid": "#2E547A",
+            "border_bright": "#5DA8DF",
+            "accent_primary": "#29D3FF",      # UEG 冰蓝青
+            "accent_secondary": "#7CEBFF",    # 亮电弧蓝
+            "accent_glow": "#FF7A1A",         # 警示工业橙点缀
+            "energy_low": "#FF6A1A",
+            "energy_mid": "#1DBBFF",
+            "energy_high": "#7BF0FF",
+            "fluid_primary": "#66E3FF",
+            "fluid_secondary": "#E0FAFF",
+            "status_ok": "#2FF5B5",
+            "status_warn": "#FF9F1C",
+            "status_alert": "#FF2A3C",
+            "status_idle": "#4A6680",
+            "text_primary": "#E6F4FF",
+            "text_secondary": "#7FA4C4",
+            "text_muted": "#3F5E7A",
+            "hazard_dark": "#0E1621",
+            "hazard_light": "#E8741E",
+        },
+        "geometry": {
+            "chamfer_tl": 5,
+            "chamfer_tr": 10,
+            "chamfer_bl": 10,
+            "chamfer_br": 5,
+            "slot_size": 18,
+            "corner_bracket": 4,
+            "grid_step": 6,
+            "header_height": 18,
+        },
+    },
+    "e3_nuclear": {
+        "id": "e3_nuclear",
+        "name": "E3 · 核电反应堆 (预留)",
+        "era_badge": "E3 // NUC",
+        "serial_prefix": "UEG-NUC-03",
+        "palette": {
+            "bg_outer": "#0B0D09",
+            "bg_panel": "#131711",
+            "bg_subpanel": "#0E120D",
+            "bg_slot": "#080B07",
+            "bg_header": "#1A2016",
+            "grid_dot": "#25301E",
+            "border_dim": "#36462B",
+            "border_mid": "#556E42",
+            "border_bright": "#9BB86F",
+            "accent_primary": "#E5D429",
+            "accent_secondary": "#FFF06B",
+            "accent_glow": "#4DF07A",
+            "energy_low": "#FF542E",
+            "energy_mid": "#E5D429",
+            "energy_high": "#7CFF6B",
+            "fluid_primary": "#74E8FF",
+            "fluid_secondary": "#D8FAFF",
+            "status_ok": "#59F27B",
+            "status_warn": "#FFD029",
+            "status_alert": "#FF2E38",
+            "status_idle": "#5C6B52",
+            "text_primary": "#F0F5E8",
+            "text_secondary": "#9EB08E",
+            "text_muted": "#56664B",
+            "hazard_dark": "#151811",
+            "hazard_light": "#D9BE1E",
+        },
+        "geometry": {
+            "chamfer_tl": 5,
+            "chamfer_tr": 10,
+            "chamfer_bl": 10,
+            "chamfer_br": 5,
+            "slot_size": 18,
+            "corner_bracket": 4,
+            "grid_step": 6,
+            "header_height": 18,
+        },
+    },
+    "e4_fusion": {
+        "id": "e4_fusion",
+        "name": "E4 · 托卡马克聚变 (预留)",
+        "era_badge": "E4 // FUS",
+        "serial_prefix": "UEG-FUS-04",
+        "palette": {
+            "bg_outer": "#070912",
+            "bg_panel": "#0E1324",
+            "bg_subpanel": "#0A0F1D",
+            "bg_slot": "#060811",
+            "bg_header": "#131B33",
+            "grid_dot": "#1C2A4D",
+            "border_dim": "#283D6E",
+            "border_mid": "#4061A8",
+            "border_bright": "#7BA4FF",
+            "accent_primary": "#66E0FF",
+            "accent_secondary": "#C4F5FF",
+            "accent_glow": "#A17BFF",
+            "energy_low": "#5E7BFF",
+            "energy_mid": "#66E0FF",
+            "energy_high": "#E8FBFF",
+            "fluid_primary": "#70F5FF",
+            "fluid_secondary": "#EBFEFF",
+            "status_ok": "#55FFE1",
+            "status_warn": "#FFB838",
+            "status_alert": "#FF3355",
+            "status_idle": "#546991",
+            "text_primary": "#EDF4FF",
+            "text_secondary": "#8EA9D6",
+            "text_muted": "#4B628C",
+            "hazard_dark": "#0F1426",
+            "hazard_light": "#4DBEFF",
+        },
+        "geometry": {
+            "chamfer_tl": 6,
+            "chamfer_tr": 10,
+            "chamfer_bl": 10,
+            "chamfer_br": 6,
+            "slot_size": 18,
+            "corner_bracket": 4,
+            "grid_step": 6,
+            "header_height": 18,
+        },
+    },
+    "e6_annihilation": {
+        "id": "e6_annihilation",
+        "name": "E6 · 湮灭终局 / MOSS (预留)",
+        "era_badge": "E6 // ANH",
+        "serial_prefix": "UEG-550W-06",
+        "palette": {
+            "bg_outer": "#0B080A",
+            "bg_panel": "#140D11",
+            "bg_subpanel": "#0F0A0D",
+            "bg_slot": "#080507",
+            "bg_header": "#1D1117",
+            "grid_dot": "#2D1922",
+            "border_dim": "#472330",
+            "border_mid": "#75354B",
+            "border_bright": "#C75A7B",
+            "accent_primary": "#FF2E43",
+            "accent_secondary": "#FF8090",
+            "accent_glow": "#4AE3FF",
+            "energy_low": "#A81832",
+            "energy_mid": "#FF2E43",
+            "energy_high": "#FFE5EA",
+            "fluid_primary": "#D45CFF",
+            "fluid_secondary": "#F5D6FF",
+            "status_ok": "#4AE3FF",
+            "status_warn": "#FF9F1C",
+            "status_alert": "#FF1E34",
+            "status_idle": "#704B58",
+            "text_primary": "#FBF0F2",
+            "text_secondary": "#B88C9A",
+            "text_muted": "#6E4A56",
+            "hazard_dark": "#170C10",
+            "hazard_light": "#FF2E43",
+        },
+        "geometry": {
+            "chamfer_tl": 6,
+            "chamfer_tr": 10,
+            "chamfer_bl": 10,
+            "chamfer_br": 6,
+            "slot_size": 18,
+            "corner_bracket": 4,
+            "grid_step": 6,
+            "header_height": 18,
+        },
+    },
+}
+
+
+def hex_to_rgba(hex_color: str, alpha: int = 255) -> Tuple[int, int, int, int]:
+    s = hex_color.strip().lstrip("#")
+    if len(s) == 6:
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), alpha)
+    if len(s) == 8:
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), int(s[6:8], 16))
+    raise ValueError(f"Invalid hex color: {hex_color}")
+
+
+def hex_to_argb_int(hex_color: str, alpha: int = 255) -> int:
+    r, g, b, a = hex_to_rgba(hex_color, alpha)
+    return (a << 24) | (r << 16) | (g << 8) | b
+
+
+def get_theme(theme_id: str) -> Dict[str, Any]:
+    return THEMES.get(theme_id, THEMES["e1_industrial"])

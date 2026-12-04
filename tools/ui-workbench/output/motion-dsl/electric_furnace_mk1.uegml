@@ -1,0 +1,32 @@
+// UEG-ML v1.0 :: Wandering Earth Motion Specification
+machine "electric_furnace_mk1" theme "e2_electric" {
+  sequence boot {
+    mode     = center_expand;
+    duration = 280ms;
+    easing   = ease_out_expo;
+    lockFlash = true;
+  }
+
+  field ambient {
+    scanline = true @ 22.0px/s (alpha=0.13);
+    gridBreathe = 0.05;
+  }
+
+  signal flow {
+    pulsePeriod  = 1100ms;
+    chevronStep  = 170ms;
+    energyWave   = 1.6Hz;
+    fluidWave    = 2.2Hz;
+  }
+
+  beacon status {
+    idle   = 2400ms;
+    active = 1100ms;
+    alert  = 500ms;
+  }
+
+  interact hover {
+    reticle = true (+2px);
+    tooltipAccentBar = true;
+  }
+}
