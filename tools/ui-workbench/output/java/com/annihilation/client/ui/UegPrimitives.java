@@ -130,21 +130,25 @@ public final class UegPrimitives {
                 }
             }
             case "coil_wind" -> {
-                // 绕线线圈逐匝亮起
+                // 绕线线圈逐匝亮起（水平居中）
                 int turns = Math.max(3, (w - 8) / 4);
                 int activeTurns = Math.round(turns * p);
+                int totalW = turns * 4 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < turns; i++) {
-                    int cx = x + 4 + i * 4;
+                    int cx = startX + i * 4;
                     int col = i < activeTurns ? theme.accentPrimary() : theme.borderDim();
                     ctx.fill(cx, y + 3, cx + 2, y + h - 4, col);
                 }
             }
             case "furnace_heat" -> {
-                // 电弧/热能分级辐射栏
+                // 电弧/热能分级辐射栏（水平居中）
                 int bars = Math.max(4, (w - 6) / 5);
                 int lit = Math.round(bars * p);
+                int totalW = bars * 5 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < bars; i++) {
-                    int bx = x + 3 + i * 5;
+                    int bx = startX + i * 5;
                     int col = i < lit ? (i > bars * 0.7f ? theme.energyHigh() : theme.accentPrimary()) : theme.borderDim();
                     ctx.fill(bx, y + 3, bx + 3, y + h - 5, col);
                 }
@@ -158,11 +162,13 @@ public final class UegPrimitives {
                 }
             }
             default -> {
-                // chevron_arrow: 流浪地球斜切导流箭头逐段扫光
+                // chevron_arrow: 流浪地球斜切导流箭头逐段扫光（水平居中）
                 int count = Math.max(1, (w - 6) / 6);
                 int activeStep = motion.chevronStepIndex(count + 2);
+                int totalW = count * 6 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < count; i++) {
-                    int cx = x + 3 + i * 6;
+                    int cx = startX + i * 6;
                     boolean filled = (i / (float) count) < p;
                     boolean pulse = (p > 0.01f && i == activeStep);
                     int col = pulse ? theme.accentSecondary()
@@ -220,16 +226,33 @@ public final class UegPrimitives {
         ctx.fill(x, y, x + w, y + h, UegTheme.withAlpha(theme.accentPrimary(), 0.14f));
     }
 
-    /** 工业单行遥测读数（支持 0.75f 紧凑缩放在小面板内防溢出） */
+    /** 仅绘制槽位四角锁定括号（不覆盖 16x16 物品图标像素） */
+    public static void drawSlotBrackets(DrawContext ctx, int x, int y, int w, int h, UegTheme theme) {
+        drawCornerBrackets(ctx, x, y, w, h, 4, theme.accentSecondary());
+    }
+
+    /** 工业单行遥测读数（默认 0.75f 紧凑缩放并在超宽时自动适配，避免遮挡邻近组件） */
     public static void drawTelemetryText(
             DrawContext ctx, TextRenderer tr, String text, int x, int y, int w, String align, int color
     ) {
-        int tw = tr.getWidth(text);
-        int drawX = switch (align) {
-            case "center" -> x + (w - tw) / 2;
-            case "right" -> x + w - tw;
-            default -> x;
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int rawW = tr.getWidth(text);
+        float scale = 0.75f;
+        if (w > 0 && rawW * scale > w) {
+            scale = Math.max(0.5f, w / (float) rawW);
+        }
+        float scaledW = rawW * scale;
+        float drawX = switch (align) {
+            case "center" -> x + (w - scaledW) * 0.5f;
+            case "right" -> x + w - scaledW;
+            default -> (float) x;
         };
-        ctx.drawText(tr, text, drawX, y, color, false);
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(drawX, y + 0.5f, 0.0f);
+        ctx.getMatrices().scale(scale, scale, 1.0f);
+        ctx.drawText(tr, text, 0, 0, color, false);
+        ctx.getMatrices().pop();
     }
 }

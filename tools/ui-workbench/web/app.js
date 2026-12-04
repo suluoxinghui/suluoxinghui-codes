@@ -382,6 +382,20 @@
     els.toggleSnap.onchange = () => { state.snap2px = els.toggleSnap.checked; };
     els.simAutoLoop.onchange = () => { state.simAutoLoop = els.simAutoLoop.checked; };
 
+    function moveWidgetBy(wg, dx, dy) {
+      const maxX = (state.current.meta.width || 210) - wg.w - 2;
+      const maxY = (state.current.meta.height || 184) - wg.h - 2;
+      const targetX = Math.max(2, Math.min(maxX, wg.x + dx));
+      const targetY = Math.max(2, Math.min(maxY, wg.y + dy));
+      const adx = targetX - wg.x;
+      const ady = targetY - wg.y;
+      wg.x = targetX;
+      wg.y = targetY;
+      if (wg.type === "conduit" && Array.isArray(wg.points) && (adx !== 0 || ady !== 0)) {
+        wg.points = wg.points.map((pt) => [pt[0] + adx, pt[1] + ady]);
+      }
+    }
+
     els.sizePresetSelect.onchange = () => {
       if (!state.current) return;
       const v = els.sizePresetSelect.value;
@@ -400,6 +414,31 @@
         const div = state.current.widgets.find((w) => w.type === "divider_band");
         if (div) { div.x = 7; div.y = 73; div.w = 162; }
       }
+      const cw = state.current.meta.width || 210;
+      const ch = state.current.meta.height || 184;
+      for (const wg of state.current.widgets || []) {
+        if (wg.type === "status_beacon") {
+          wg.x = Math.max(6, cw - wg.w - 12);
+          wg.y = 7;
+          continue;
+        }
+        if (wg.type === "player_inventory" || wg.type === "divider_band") {
+          continue;
+        }
+        const maxX = Math.max(6, cw - wg.w - 6);
+        const maxY = Math.max(6, ch - wg.h - 6);
+        const clampedX = Math.max(6, Math.min(maxX, wg.x));
+        const clampedY = Math.max(6, Math.min(maxY, wg.y));
+        const dx = clampedX - wg.x;
+        const dy = clampedY - wg.y;
+        wg.x = clampedX;
+        wg.y = clampedY;
+        if (wg.type === "conduit" && Array.isArray(wg.points) && (dx !== 0 || dy !== 0)) {
+          wg.points = wg.points.map((pt) => [pt[0] + dx, pt[1] + dy]);
+        }
+      }
+      renderLayerList();
+      renderWidgetPropForm();
       syncCanvasSize();
       syncMetaAndMotionForms();
       scheduleRefreshTextureAndCode(true);
@@ -606,8 +645,8 @@
           nx = Math.round(nx / 2) * 2;
           ny = Math.round(ny / 2) * 2;
         }
-        state.drag.widget.x = Math.max(2, Math.min((state.current.meta.width || 210) - state.drag.widget.w - 2, nx));
-        state.drag.widget.y = Math.max(2, Math.min((state.current.meta.height || 184) - state.drag.widget.h - 2, ny));
+        const wg = state.drag.widget;
+        moveWidgetBy(wg, nx - wg.x, ny - wg.y);
         renderWidgetPropForm();
         renderLayerList();
         scheduleRefreshTextureAndCode();
@@ -628,10 +667,10 @@
       if (!wg) return;
       const step = e.shiftKey ? 4 : 1;
       let changed = false;
-      if (e.key === "ArrowLeft") { wg.x -= step; changed = true; }
-      if (e.key === "ArrowRight") { wg.x += step; changed = true; }
-      if (e.key === "ArrowUp") { wg.y -= step; changed = true; }
-      if (e.key === "ArrowDown") { wg.y += step; changed = true; }
+      if (e.key === "ArrowLeft") { moveWidgetBy(wg, -step, 0); changed = true; }
+      if (e.key === "ArrowRight") { moveWidgetBy(wg, step, 0); changed = true; }
+      if (e.key === "ArrowUp") { moveWidgetBy(wg, 0, -step); changed = true; }
+      if (e.key === "ArrowDown") { moveWidgetBy(wg, 0, step); changed = true; }
       if (e.key === "Delete") {
         state.current.widgets = state.current.widgets.filter((w) => w.id !== wg.id);
         state.selectedWidgetId = null;

@@ -58,6 +58,81 @@ window.UegMotionRuntime = (() => {
     ctx.fillRect(x1, y1 - len + 1, 1, len);
   }
 
+  // 3x5 极简工业等宽点阵字库（与 generator/texture_gen.py 完全一致）
+  const FONT_3X5 = {
+    A: ["010", "101", "111", "101", "101"],
+    B: ["110", "101", "110", "101", "110"],
+    C: ["011", "100", "100", "100", "011"],
+    D: ["110", "101", "101", "101", "110"],
+    E: ["111", "100", "110", "100", "111"],
+    F: ["111", "100", "110", "100", "100"],
+    G: ["011", "100", "101", "101", "011"],
+    H: ["101", "101", "111", "101", "101"],
+    I: ["111", "010", "010", "010", "111"],
+    J: ["001", "001", "001", "101", "010"],
+    K: ["101", "101", "110", "101", "101"],
+    L: ["100", "100", "100", "100", "111"],
+    M: ["101", "111", "111", "101", "101"],
+    N: ["110", "101", "101", "101", "101"],
+    O: ["010", "101", "101", "101", "010"],
+    P: ["110", "101", "110", "100", "100"],
+    Q: ["010", "101", "101", "111", "001"],
+    R: ["110", "101", "110", "101", "101"],
+    S: ["011", "100", "010", "001", "110"],
+    T: ["111", "010", "010", "010", "010"],
+    U: ["101", "101", "101", "101", "111"],
+    V: ["101", "101", "101", "101", "010"],
+    W: ["101", "101", "111", "111", "101"],
+    X: ["101", "101", "010", "101", "101"],
+    Y: ["101", "101", "010", "010", "010"],
+    Z: ["111", "001", "010", "100", "111"],
+    "0": ["111", "101", "101", "101", "111"],
+    "1": ["010", "110", "010", "010", "111"],
+    "2": ["110", "001", "010", "100", "111"],
+    "3": ["110", "001", "010", "001", "110"],
+    "4": ["101", "101", "111", "001", "001"],
+    "5": ["111", "100", "110", "001", "110"],
+    "6": ["011", "100", "111", "101", "111"],
+    "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"],
+    "9": ["111", "101", "111", "001", "110"],
+    "-": ["000", "000", "111", "000", "000"],
+    "/": ["001", "001", "010", "100", "100"],
+    ".": ["000", "000", "000", "000", "010"],
+    ":": ["000", "010", "000", "010", "000"],
+    "+": ["000", "010", "111", "010", "000"],
+    "=": ["000", "111", "000", "111", "000"],
+    "%": ["101", "001", "010", "100", "101"],
+    " ": ["000", "000", "000", "000", "000"],
+    "_": ["000", "000", "000", "000", "111"],
+  };
+
+  function drawPixelText(ctx, text, x, y, w, align, color) {
+    const str = String(text || "").toUpperCase();
+    if (!str.length) return;
+    const textW = str.length * 4 - 1;
+    let cx = x;
+    if (align === "center") {
+      cx = Math.round(x + (w - textW) / 2);
+    } else if (align === "right") {
+      cx = x + w - textW;
+    }
+    const baseY = y + 1;
+    ctx.fillStyle = color;
+    for (let idx = 0; idx < str.length; idx++) {
+      const glyph = FONT_3X5[str[idx]] || FONT_3X5[" "];
+      for (let r = 0; r < 5; r++) {
+        const row = glyph[r];
+        for (let c = 0; c < 3; c++) {
+          if (row[c] === "1") {
+            ctx.fillRect(cx + c, baseY + r, 1, 1);
+          }
+        }
+      }
+      cx += 4;
+    }
+  }
+
   function formatTelemetry(template, sim) {
     const energyNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
     const fluidMb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
@@ -190,16 +265,20 @@ window.UegMotionRuntime = (() => {
     } else if (style === "coil_wind") {
       const turns = Math.max(3, Math.floor((w - 8) / 4));
       const activeTurns = Math.round(turns * ratio);
+      const totalW = turns * 4 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < turns; i++) {
         ctx.fillStyle = i < activeTurns ? pal.accent_primary : pal.border_dim;
-        ctx.fillRect(x + 4 + i * 4, y + 3, 2, h - 7);
+        ctx.fillRect(startX + i * 4, y + 3, 2, h - 7);
       }
     } else if (style === "furnace_heat") {
       const bars = Math.max(4, Math.floor((w - 6) / 5));
       const lit = Math.round(bars * ratio);
+      const totalW = bars * 5 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < bars; i++) {
         ctx.fillStyle = i < lit ? (i > bars * 0.7 ? pal.energy_high : pal.accent_primary) : pal.border_dim;
-        ctx.fillRect(x + 3 + i * 5, y + 3, 3, h - 8);
+        ctx.fillRect(startX + i * 5, y + 3, 3, h - 8);
       }
     } else if (style === "alloy_merge") {
       ctx.fillStyle = pal.accent_primary;
@@ -212,8 +291,10 @@ window.UegMotionRuntime = (() => {
     } else {
       const count = Math.max(1, Math.floor((w - 6) / 6));
       const activeStep = Math.floor(nowMs / stepMs) % (count + 2);
+      const totalW = count * 6 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < count; i++) {
-        const cx = x + 3 + i * 6;
+        const cx = startX + i * 6;
         const filled = i / count < ratio;
         const pulse = ratio > 0.01 && i === activeStep;
         ctx.fillStyle = pulse ? pal.accent_secondary : filled ? pal.accent_primary : pal.border_dim;
@@ -288,21 +369,6 @@ window.UegMotionRuntime = (() => {
     const booting = boot.mode !== "none" && (boot.duration_ms || 0) > 0 && elapsed < boot.duration_ms;
     const bootP = booting ? ease(boot.easing, elapsed / boot.duration_ms) : 1;
 
-    ctx.save();
-    if (booting) {
-      ctx.beginPath();
-      if (boot.mode === "scan_reveal") {
-        ctx.rect(0, 0, w, Math.max(4, Math.round(h * bootP)));
-      } else if (boot.mode === "center_expand") {
-        const half = Math.max(2, Math.round((h / 2) * bootP));
-        const mid = Math.floor(h / 2);
-        ctx.rect(0, mid - half, w, half * 2);
-      } else {
-        ctx.rect(0, 0, w, h);
-      }
-      ctx.clip();
-    }
-
     // 1. Python-generated exact base PNG
     if (baseImage) {
       ctx.drawImage(baseImage, 0, 0);
@@ -337,13 +403,7 @@ window.UegMotionRuntime = (() => {
               : wg.tone === "warn"
               ? pal.status_warn
               : pal.text_primary;
-          ctx.fillStyle = toneColor;
-          ctx.font = "bold 6px Consolas, monospace";
-          ctx.textBaseline = "top";
-          ctx.textAlign = wg.align === "center" ? "center" : wg.align === "right" ? "right" : "left";
-          const tx = wg.align === "center" ? wg.x + wg.w / 2 : wg.align === "right" ? wg.x + wg.w : wg.x;
-          ctx.fillText(text, tx, wg.y + 1);
-          ctx.textAlign = "left";
+          drawPixelText(ctx, text, wg.x, wg.y, wg.w, wg.align || "left", toneColor);
           break;
         }
         default:
@@ -351,26 +411,61 @@ window.UegMotionRuntime = (() => {
       }
     }
 
-    // 3. Ambient scanline
+    // 3. Ambient scanline (bounded vertically 22..h-8, horizontally 6..w-6)
     if (motion.ambient?.scanline_enabled) {
       const speed = Number(motion.ambient.scanline_speed_px_s ?? 22);
       const alpha = Number(motion.ambient.scanline_alpha ?? 0.13);
-      const scanY = Math.floor(((nowMs / 1000) * speed) % Math.max(1, h - 6));
+      const bandTop = 22;
+      const bandHeight = Math.max(1, h - 30);
+      const scanY = Math.floor(((nowMs / 1000) * speed) % bandHeight);
       ctx.fillStyle = hexToRgba(pal.accent_primary, alpha);
-      ctx.fillRect(4, 3 + scanY, w - 8, 1);
+      ctx.fillRect(6, bandTop + scanY, w - 12, 1);
     }
 
-    ctx.restore();
-
-    // 4. Boot scan beam / telemetry lock converging brackets
+    // 4. Holographic scan-shutter boot overlay (matches UegMachineScreen.java 1:1)
     if (booting) {
       if (boot.mode === "scan_reveal") {
         const beamY = Math.round(h * bootP);
+        const shutterTop = Math.max(2, Math.min(h - 2, beamY));
+        if (shutterTop < h - 2) {
+          ctx.fillStyle = hexToRgba(pal.bg_outer, 0.92);
+          ctx.fillRect(2, shutterTop, w - 4, h - 2 - shutterTop);
+        }
+        const glowTop = Math.max(2, beamY - 5);
+        if (beamY > glowTop) {
+          ctx.fillStyle = hexToRgba(pal.accent_primary, 0.25);
+          ctx.fillRect(4, glowTop, w - 8, beamY - glowTop);
+        }
+        const lineY = Math.max(2, beamY - 1);
+        const lineEnd = Math.min(h - 2, beamY + 1);
         ctx.fillStyle = pal.accent_secondary;
-        ctx.fillRect(4, Math.max(0, beamY - 1), w - 8, 2);
+        ctx.fillRect(4, lineY, w - 8, Math.max(1, lineEnd - lineY));
+      } else if (boot.mode === "center_expand") {
+        const midY = Math.floor(h / 2);
+        const halfH = Math.max(2, Math.round((h / 2) * bootP));
+        const topEdge = Math.max(2, midY - halfH);
+        const botEdge = Math.min(h - 2, midY + halfH);
+        const shutterCol = hexToRgba(pal.bg_outer, 0.92);
+        if (topEdge > 2) {
+          ctx.fillStyle = shutterCol;
+          ctx.fillRect(2, 2, w - 4, topEdge - 2);
+          ctx.fillStyle = pal.accent_secondary;
+          ctx.fillRect(4, topEdge, w - 8, 1);
+        }
+        if (botEdge < h - 2) {
+          ctx.fillStyle = shutterCol;
+          ctx.fillRect(2, botEdge, w - 4, h - 2 - botEdge);
+          ctx.fillStyle = pal.accent_secondary;
+          ctx.fillRect(4, Math.max(topEdge, botEdge - 1), w - 8, 1);
+        }
       } else if (boot.mode === "telemetry_lock") {
-        const pad = Math.round((1 - bootP) * 10);
-        drawCornerBrackets(ctx, pad, pad, w - pad * 2, h - pad * 2, 10, pal.accent_secondary);
+        const veilAlpha = Math.max(0, (1 - bootP) * 0.55);
+        if (veilAlpha > 0.01) {
+          ctx.fillStyle = hexToRgba(pal.bg_outer, veilAlpha);
+          ctx.fillRect(2, 2, w - 4, h - 4);
+        }
+        const pad = Math.round((1 - bootP) * 12);
+        drawCornerBrackets(ctx, -pad, -pad, w + pad * 2, h + pad * 2, 10, pal.accent_secondary);
       }
     } else if (boot.bracket_lock_flash && boot.mode !== "none") {
       const after = elapsed - (boot.duration_ms || 0);

@@ -22,14 +22,28 @@ public class AlloySmelterMk1UegScreen<T extends ScreenHandler> extends UegMachin
         default float energyRatio() { return 0.0f; }
         default float fluidRatio() { return 0.0f; }
         default float burnRatio() { return 0.0f; }
+        default long energyNow() { return 0L; }
+        default long energyMax() { return 0L; }
+        default int fluidMb() { return 0; }
+        default int powerRate() { return 0; }
+        default int altitudeY() { return 64; }
         default UegMotion.MachineStatus status() {
             return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
         }
         default String format(String template) {
+            if (template == null) {
+                return "";
+            }
             return template
                     .replace("{progress_pct}", String.valueOf(Math.round(progress() * 100)))
+                    .replace("{progress_2_pct}", String.valueOf(Math.round(secondaryProgress() * 100)))
                     .replace("{energy_pct}", String.valueOf(Math.round(energyRatio() * 100)))
-                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)));
+                    .replace("{energy_now}", String.valueOf(energyNow()))
+                    .replace("{energy_max}", String.valueOf(energyMax()))
+                    .replace("{fluid_mb}", String.valueOf(fluidMb()))
+                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)))
+                    .replace("{power_rate}", String.valueOf(powerRate()))
+                    .replace("{altitude_y}", String.valueOf(altitudeY()));
         }
     }
 
