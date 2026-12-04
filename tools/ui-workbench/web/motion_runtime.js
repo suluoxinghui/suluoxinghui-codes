@@ -1,0 +1,421 @@
+/**
+ * UEG Motion Language Runtime (JS / Canvas 1:1 实时预览引擎)
+ * 与生成的 Minecraft 1.21.1 UegMotion.java / UegPrimitives.java 保持数学与像素完全一致。
+ */
+
+window.UegMotionRuntime = (() => {
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function heartbeat(phase) {
+    const p = phase - Math.floor(phase);
+    if (p < 0.12) return 0.25 + 0.75 * (p / 0.12);
+    if (p < 0.24) return 1.0 - 0.65 * ((p - 0.12) / 0.12);
+    if (p < 0.36) return 0.35 + 0.65 * ((p - 0.24) / 0.12);
+    if (p < 0.58) return 1.0 - 0.75 * ((p - 0.36) / 0.22);
+    return 0.25;
+  }
+
+  function ease(curve, t) {
+    const x = clamp01(t);
+    switch (curve) {
+      case "linear":
+        return x;
+      case "ease_out_cubic": {
+        const inv = 1 - x;
+        return 1 - inv * inv * inv;
+      }
+      case "quantized_step":
+        return Math.floor(x * 8) / 8;
+      case "heartbeat":
+        return heartbeat(x);
+      case "ease_out_expo":
+      default:
+        return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    }
+  }
+
+  function hexToRgba(hex, alpha = 1) {
+    const clean = (hex || "#29D3FF").replace("#", "");
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  function drawCornerBrackets(ctx, x, y, w, h, len, color) {
+    ctx.fillStyle = color;
+    const x1 = x + w - 1;
+    const y1 = y + h - 1;
+    ctx.fillRect(x, y, len, 1);
+    ctx.fillRect(x, y, 1, len);
+    ctx.fillRect(x1 - len + 1, y, len, 1);
+    ctx.fillRect(x1, y, 1, len);
+    ctx.fillRect(x, y1, len, 1);
+    ctx.fillRect(x, y1 - len + 1, 1, len);
+    ctx.fillRect(x1 - len + 1, y1, len, 1);
+    ctx.fillRect(x1, y1 - len + 1, 1, len);
+  }
+
+  function formatTelemetry(template, sim) {
+    const energyNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
+    const fluidMb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
+    return String(template || "")
+      .replace(/\{progress_pct\}/g, String(Math.round((sim.progress || 0) * 100)))
+      .replace(/\{progress_2_pct\}/g, String(Math.round((sim.progress_2 || 0) * 100)))
+      .replace(/\{energy_pct\}/g, String(Math.round((sim.energy || 0) * 100)))
+      .replace(/\{energy_now\}/g, String(energyNow))
+      .replace(/\{energy_max\}/g, String(sim.energy_max || 30000))
+      .replace(/\{fluid_mb\}/g, String(fluidMb))
+      .replace(/\{burn_pct\}/g, String(Math.round((sim.burn || 0) * 100)))
+      .replace(/\{power_rate\}/g, String(Math.round(sim.power_rate || 0)))
+      .replace(/\{altitude_y\}/g, String(Math.round(sim.altitude_y || 64)));
+  }
+
+  function getBoundRatio(bind, sim) {
+    switch (bind) {
+      case "progress_2":
+        return clamp01(sim.progress_2 || 0);
+      case "energy":
+        return clamp01(sim.energy || 0);
+      case "fluid":
+        return clamp01(sim.fluid || 0);
+      case "burn":
+        return clamp01(sim.burn || 0);
+      case "altitude_y":
+        return clamp01((sim.altitude_y || 64) / 320);
+      case "progress":
+      default:
+        return clamp01(sim.progress || 0);
+    }
+  }
+
+  function drawSegmentedEnergyBar(ctx, wg, ratio, pal, motion, nowMs) {
+    const { x, y, w, h } = wg;
+    const segH = 3;
+    const gap = 1;
+    const innerTop = y + 2;
+    const innerBot = y + h - 2;
+    const innerH = Math.max(1, innerBot - innerTop);
+    const fillTop = innerBot - Math.round(innerH * ratio);
+    const waveSpeed = motion.flow?.energy_wave_speed ?? 1.6;
+    const wavePhase = (nowMs / 1000) * waveSpeed;
+
+    let segIndex = 0;
+    for (let sy = innerBot - segH; sy >= innerTop; sy -= segH + gap) {
+      if (sy + segH <= fillTop) {
+        segIndex++;
+        continue;
+      }
+      const norm = 1 - (sy - innerTop) / innerH;
+      const baseColor = norm < 0.25 ? pal.energy_low : norm < 0.78 ? pal.energy_mid : pal.energy_high;
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(x + 2, sy, w - 4, segH);
+
+      const wave = 0.5 + 0.5 * Math.sin(wavePhase * Math.PI * 2 - segIndex * 0.7);
+      if (wave > 0.75 && ratio > 0.02) {
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillRect(x + 2, sy, w - 4, 1);
+      }
+      segIndex++;
+    }
+
+    if (ratio > 0.01) {
+      const cursorY = Math.max(innerTop, Math.min(innerBot - 1, fillTop));
+      ctx.fillStyle = pal.accent_secondary;
+      ctx.fillRect(x + 1, cursorY, w - 2, 1);
+    }
+  }
+
+  function drawFluidTank(ctx, wg, ratio, pal, motion, nowMs) {
+    if (ratio <= 0.005) return;
+    const { x, y, w, h } = wg;
+    const innerW = Math.max(1, w - 4);
+    const innerH = Math.max(1, h - 4);
+    const fillH = Math.max(2, Math.round(innerH * ratio));
+    const baseBottom = y + h - 2;
+    const surfaceY = baseBottom - fillH;
+
+    ctx.fillStyle = hexToRgba(pal.fluid_primary, 0.78);
+    ctx.fillRect(x + 2, surfaceY, innerW, fillH);
+
+    const speed = motion.flow?.fluid_wave_speed ?? 2.2;
+    const t = (nowMs / 1000) * speed * 4.0;
+    ctx.fillStyle = pal.fluid_secondary;
+    for (let dx = 0; dx < innerW; dx++) {
+      const dy = Math.round(Math.sin(t + dx * 0.65));
+      const py = Math.max(y + 2, Math.min(baseBottom - 1, surfaceY + dy));
+      ctx.fillRect(x + 2 + dx, py, 1, 1);
+    }
+  }
+
+  function drawProgressIndicator(ctx, wg, ratio, pal, motion, nowMs) {
+    const { x, y, w, h } = wg;
+    const style = wg.style || "chevron_arrow";
+    const fillW = Math.round((w - 4) * ratio);
+    const midY = y + Math.floor(h / 2);
+    const pulsePeriod = Math.max(100, motion.flow?.pulse_period_ms ?? 1100);
+    const pulsePhase = (nowMs % pulsePeriod) / pulsePeriod;
+    const stepMs = Math.max(40, motion.flow?.chevron_step_ms ?? 170);
+
+    if (fillW > 0) {
+      ctx.fillStyle = pal.accent_primary;
+      ctx.fillRect(x + 2, y + h - 4, fillW, 2);
+    }
+
+    if (style === "crusher_jaws") {
+      const bite = ratio > 0 ? 0.5 + 0.5 * Math.sin(pulsePhase * Math.PI * 4) : 0;
+      const offset = Math.round(bite * 3);
+      for (let tx = x + 6; tx < x + w - 8; tx += 8) {
+        ctx.fillStyle = pal.accent_primary;
+        ctx.fillRect(tx, y + 2 + offset, 4, 3);
+        ctx.fillStyle = pal.accent_secondary;
+        ctx.fillRect(tx + 3, y + h - 6 - offset, 4, 3);
+      }
+    } else if (style === "press_piston") {
+      const stroke = Math.round(ratio * Math.max(1, Math.floor(h / 2) - 4));
+      ctx.fillStyle = pal.accent_primary;
+      ctx.fillRect(x + 4, y + 2, w - 8, 2 + stroke);
+      ctx.fillStyle = pal.accent_secondary;
+      ctx.fillRect(x + 4, y + h - 4 - stroke, w - 8, 2 + stroke);
+    } else if (style === "gear_mesh") {
+      const phase = Math.floor(nowMs / stepMs) % 4;
+      for (let gx = x + 4 + phase; gx < x + w - 5; gx += 6) {
+        ctx.fillStyle = pal.accent_primary;
+        ctx.fillRect(gx, midY - 3, 3, 3);
+        ctx.fillStyle = pal.accent_secondary;
+        ctx.fillRect(gx + 2, midY + 1, 3, 2);
+      }
+    } else if (style === "coil_wind") {
+      const turns = Math.max(3, Math.floor((w - 8) / 4));
+      const activeTurns = Math.round(turns * ratio);
+      for (let i = 0; i < turns; i++) {
+        ctx.fillStyle = i < activeTurns ? pal.accent_primary : pal.border_dim;
+        ctx.fillRect(x + 4 + i * 4, y + 3, 2, h - 7);
+      }
+    } else if (style === "furnace_heat") {
+      const bars = Math.max(4, Math.floor((w - 6) / 5));
+      const lit = Math.round(bars * ratio);
+      for (let i = 0; i < bars; i++) {
+        ctx.fillStyle = i < lit ? (i > bars * 0.7 ? pal.energy_high : pal.accent_primary) : pal.border_dim;
+        ctx.fillRect(x + 3 + i * 5, y + 3, 3, h - 8);
+      }
+    } else if (style === "alloy_merge") {
+      ctx.fillStyle = pal.accent_primary;
+      ctx.fillRect(x + 2, midY - 1, fillW, 2);
+      if (ratio > 0.01) {
+        const px = x + 2 + Math.round(pulsePhase * Math.max(1, w - 8));
+        ctx.fillStyle = pal.accent_secondary;
+        ctx.fillRect(px, midY - 2, Math.min(5, x + w - 2 - px), 4);
+      }
+    } else {
+      const count = Math.max(1, Math.floor((w - 6) / 6));
+      const activeStep = Math.floor(nowMs / stepMs) % (count + 2);
+      for (let i = 0; i < count; i++) {
+        const cx = x + 3 + i * 6;
+        const filled = i / count < ratio;
+        const pulse = ratio > 0.01 && i === activeStep;
+        ctx.fillStyle = pulse ? pal.accent_secondary : filled ? pal.accent_primary : pal.border_dim;
+        ctx.fillRect(cx, midY - 3, 2, 2);
+        ctx.fillRect(cx + 2, midY - 1, 2, 2);
+        ctx.fillRect(cx, midY + 1, 2, 2);
+      }
+    }
+  }
+
+  function drawWaveform(ctx, wg, ratio, pal, nowMs) {
+    const { x, y, w, h } = wg;
+    const midY = y + Math.floor(h / 2);
+    const maxAmp = Math.max(2, Math.floor(h / 2) - 3);
+    const amp = Math.max(0.08, ratio) * maxAmp;
+    const t = nowMs / 160;
+    const mode = wg.mode || "electric";
+
+    ctx.fillStyle = pal.accent_primary;
+    for (let dx = 2; dx < w - 2; dx++) {
+      let v;
+      if (mode === "wind") {
+        v = Math.sin(dx * 0.22 + t) * 0.65 + Math.sin(dx * 0.55 - t * 1.4) * 0.35;
+      } else if (mode === "mechanical") {
+        v = Math.sin(dx * 0.45 + t * 1.2) > 0 ? 0.75 : -0.75;
+      } else {
+        v = Math.sin(dx * 0.35 + t * 1.6) * Math.cos(dx * 0.12 - t * 0.5);
+      }
+      const py = Math.max(y + 2, Math.min(y + h - 3, midY + Math.round(v * amp)));
+      ctx.fillRect(x + dx, py, 1, 1);
+    }
+  }
+
+  function drawStatusBeacon(ctx, wg, status, pal, motion, nowMs) {
+    const { x, y, w, h } = wg;
+    const colorMap = {
+      active: pal.accent_primary,
+      full: pal.status_ok,
+      warning: pal.status_warn,
+      alert: pal.status_alert,
+      idle: pal.status_idle,
+    };
+    const col = colorMap[status] || pal.status_idle;
+    const period =
+      status === "alert" || status === "warning"
+        ? motion.beacon?.alert_period_ms ?? 500
+        : status === "active" || status === "full"
+        ? motion.beacon?.active_period_ms ?? 1100
+        : motion.beacon?.idle_period_ms ?? 2400;
+    const phase = (nowMs % Math.max(100, period)) / Math.max(100, period);
+    const intensity =
+      status === "alert" ? heartbeat(phase) : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2));
+
+    ctx.fillStyle = hexToRgba(col, intensity);
+    ctx.fillRect(x + 2, y + 2, 5, Math.max(3, h - 4));
+    ctx.fillStyle = `rgba(255,255,255,${intensity * 0.85})`;
+    ctx.fillRect(x + 3, y + 3, 2, 2);
+    ctx.fillStyle = hexToRgba(col, 0.35 + 0.5 * intensity);
+    ctx.fillRect(x + 9, y + 3, Math.max(2, w - 11), Math.max(2, h - 6));
+  }
+
+  function renderFrame({ ctx, baseImage, blueprint, theme, sim, bootStartMs, nowMs, hoveredWidget, selectedId, showGrid, showBounds }) {
+    const w = blueprint.meta.width || 210;
+    const h = blueprint.meta.height || 184;
+    const pal = theme.palette;
+    const motion = blueprint.motion || {};
+    const boot = motion.boot || { mode: "scan_reveal", duration_ms: 280, easing: "ease_out_expo", bracket_lock_flash: true };
+
+    ctx.clearRect(0, 0, w, h);
+
+    const elapsed = Math.max(0, nowMs - bootStartMs);
+    const booting = boot.mode !== "none" && (boot.duration_ms || 0) > 0 && elapsed < boot.duration_ms;
+    const bootP = booting ? ease(boot.easing, elapsed / boot.duration_ms) : 1;
+
+    ctx.save();
+    if (booting) {
+      ctx.beginPath();
+      if (boot.mode === "scan_reveal") {
+        ctx.rect(0, 0, w, Math.max(4, Math.round(h * bootP)));
+      } else if (boot.mode === "center_expand") {
+        const half = Math.max(2, Math.round((h / 2) * bootP));
+        const mid = Math.floor(h / 2);
+        ctx.rect(0, mid - half, w, half * 2);
+      } else {
+        ctx.rect(0, 0, w, h);
+      }
+      ctx.clip();
+    }
+
+    // 1. Python-generated exact base PNG
+    if (baseImage) {
+      ctx.drawImage(baseImage, 0, 0);
+    }
+
+    // 2. Dynamic UEG widgets
+    for (const wg of blueprint.widgets || []) {
+      const ratio = getBoundRatio(wg.bind, sim);
+      switch (wg.type) {
+        case "energy_bar":
+          drawSegmentedEnergyBar(ctx, wg, ratio, pal, motion, nowMs);
+          break;
+        case "fluid_tank":
+          drawFluidTank(ctx, wg, ratio, pal, motion, nowMs);
+          break;
+        case "progress":
+          drawProgressIndicator(ctx, wg, ratio, pal, motion, nowMs);
+          break;
+        case "waveform":
+          drawWaveform(ctx, wg, ratio, pal, nowMs);
+          break;
+        case "status_beacon":
+          drawStatusBeacon(ctx, wg, sim.status || "active", pal, motion, nowMs);
+          break;
+        case "telemetry_text": {
+          const text = formatTelemetry(wg.format, sim);
+          const toneColor =
+            wg.tone === "accent"
+              ? pal.accent_primary
+              : wg.tone === "muted"
+              ? pal.text_secondary
+              : wg.tone === "warn"
+              ? pal.status_warn
+              : pal.text_primary;
+          ctx.fillStyle = toneColor;
+          ctx.font = "bold 6px Consolas, monospace";
+          ctx.textBaseline = "top";
+          ctx.textAlign = wg.align === "center" ? "center" : wg.align === "right" ? "right" : "left";
+          const tx = wg.align === "center" ? wg.x + wg.w / 2 : wg.align === "right" ? wg.x + wg.w : wg.x;
+          ctx.fillText(text, tx, wg.y + 1);
+          ctx.textAlign = "left";
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    // 3. Ambient scanline
+    if (motion.ambient?.scanline_enabled) {
+      const speed = Number(motion.ambient.scanline_speed_px_s ?? 22);
+      const alpha = Number(motion.ambient.scanline_alpha ?? 0.13);
+      const scanY = Math.floor(((nowMs / 1000) * speed) % Math.max(1, h - 6));
+      ctx.fillStyle = hexToRgba(pal.accent_primary, alpha);
+      ctx.fillRect(4, 3 + scanY, w - 8, 1);
+    }
+
+    ctx.restore();
+
+    // 4. Boot scan beam / telemetry lock converging brackets
+    if (booting) {
+      if (boot.mode === "scan_reveal") {
+        const beamY = Math.round(h * bootP);
+        ctx.fillStyle = pal.accent_secondary;
+        ctx.fillRect(4, Math.max(0, beamY - 1), w - 8, 2);
+      } else if (boot.mode === "telemetry_lock") {
+        const pad = Math.round((1 - bootP) * 10);
+        drawCornerBrackets(ctx, pad, pad, w - pad * 2, h - pad * 2, 10, pal.accent_secondary);
+      }
+    } else if (boot.bracket_lock_flash && boot.mode !== "none") {
+      const after = elapsed - (boot.duration_ms || 0);
+      if (after >= 0 && after <= 180) {
+        drawCornerBrackets(ctx, 0, 0, w, h, 8, hexToRgba(pal.accent_secondary, 1 - after / 180));
+      }
+    }
+
+    // 5. Hover reticle (UEG interaction feedback)
+    if (hoveredWidget && motion.hover?.reticle_enabled !== false) {
+      const { x, y, w: ww, h: hh } = hoveredWidget;
+      drawCornerBrackets(ctx, x - 1, y - 1, ww + 2, hh + 2, 4, pal.accent_secondary);
+      ctx.fillStyle = hexToRgba(pal.accent_primary, 0.14);
+      ctx.fillRect(x, y, ww, hh);
+    }
+
+    // 6. Editor overlays (grid, bounds, selected widget highlight)
+    if (showGrid) {
+      ctx.fillStyle = "rgba(120, 195, 255, 0.08)";
+      for (let gx = 0; gx < w; gx += 10) ctx.fillRect(gx, 0, 1, h);
+      for (let gy = 0; gy < h; gy += 10) ctx.fillRect(0, gy, w, 1);
+    }
+
+    if (showBounds) {
+      for (const wg of blueprint.widgets || []) {
+        const isSel = wg.id === selectedId;
+        if (!isSel && wg.type !== "slot" && wg.type !== "energy_bar" && wg.type !== "fluid_tank" && wg.type !== "progress") {
+          continue;
+        }
+        ctx.strokeStyle = isSel ? "#FF7A1A" : "rgba(41, 211, 255, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(wg.x + 0.5, wg.y + 0.5, wg.w - 1, wg.h - 1);
+      }
+    }
+
+    if (selectedId) {
+      const sel = (blueprint.widgets || []).find((item) => item.id === selectedId);
+      if (sel) {
+        drawCornerBrackets(ctx, sel.x - 1, sel.y - 1, sel.w + 2, sel.h + 2, 4, "#FFB347");
+      }
+    }
+  }
+
+  return {
+    renderFrame,
+    formatTelemetry,
+  };
+})();

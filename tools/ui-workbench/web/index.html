@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UEG // 流浪地球风格 UI 制作工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部 UEG 工程指令栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">UEG // 550W</div>
+        <div class="brand-title">
+          <strong>流浪地球 UI 制作工作台</strong>
+          <span>ANNIHILATION MOD · E1~E2 FUI &amp; MOTION STUDIO</span>
+        </div>
+      </div>
+
+      <div class="toolbar-group">
+        <label class="ctrl-inline">
+          <span>规格</span>
+          <select id="sizePresetSelect">
+            <option value="210x184">210×184 扩展终端</option>
+            <option value="176x166">176×166 原版紧凑</option>
+            <option value="custom">自定义尺寸</option>
+          </select>
+        </label>
+        <label class="ctrl-inline">
+          <span>缩放</span>
+          <select id="zoomSelect">
+            <option value="2">2×</option>
+            <option value="3" selected>3×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+        <label class="chk-inline"><input type="checkbox" id="toggleGrid" checked /> 网格</label>
+        <label class="chk-inline"><input type="checkbox" id="toggleBounds" checked /> 坐标框</label>
+        <label class="chk-inline"><input type="checkbox" id="toggleSnap" checked /> 2px 吸附</label>
+      </div>
+
+      <div class="toolbar-actions">
+        <button id="btnReplayBoot" class="btn btn-ghost" title="重播开机自检动效">▶ 重播开机自检</button>
+        <button id="btnSave" class="btn btn-secondary">保存蓝图</button>
+        <button id="btnExportOne" class="btn btn-primary">导出当前</button>
+        <button id="btnExportAll" class="btn btn-accent">批量生成全部 11 台</button>
+      </div>
+    </header>
+
+    <!-- 三栏主工作区 -->
+    <main class="workspace">
+      <!-- 左栏：机器清单 + 组件库 -->
+      <aside class="panel-left">
+        <section class="card-block">
+          <div class="block-head">
+            <span>机器蓝图库 (E1~E2)</span>
+            <button id="btnNewMachine" class="btn-mini">+ 新建</button>
+          </div>
+          <div id="machineList" class="machine-list"></div>
+        </section>
+
+        <section class="card-block">
+          <div class="block-head">
+            <span>UEG 组件库（点选添加）</span>
+          </div>
+          <div class="palette-grid" id="widgetPalette">
+            <button class="pal-btn" data-add="slot:input">＋ 输入槽位</button>
+            <button class="pal-btn" data-add="slot:output">＋ 输出槽位</button>
+            <button class="pal-btn" data-add="slot:fuel">＋ 燃料槽位</button>
+            <button class="pal-btn" data-add="slot:fluid">＋ 流体槽位</button>
+            <button class="pal-btn" data-add="energy_bar">＋ 分段能量柱</button>
+            <button class="pal-btn" data-add="fluid_tank">＋ 蒸汽流体柱</button>
+            <button class="pal-btn" data-add="progress">＋ 工艺进度器</button>
+            <button class="pal-btn" data-add="waveform">＋ 工程示波器</button>
+            <button class="pal-btn" data-add="panel">＋ 切角子面板</button>
+            <button class="pal-btn" data-add="hazard_strip">＋ 警示斜纹条</button>
+            <button class="pal-btn" data-add="telemetry_text">＋ 遥测读数</button>
+            <button class="pal-btn" data-add="status_beacon">＋ 状态心跳灯</button>
+          </div>
+        </section>
+
+        <section class="card-block grow">
+          <div class="block-head">
+            <span>层级组件列表</span>
+            <span id="widgetCountTag" class="tag-muted">0</span>
+          </div>
+          <div id="layerList" class="layer-list"></div>
+        </section>
+      </aside>
+
+      <!-- 中栏：像素画布 + 底部代码实时检查台 -->
+      <section class="stage-center">
+        <div class="stage-header">
+          <div class="stage-meta">
+            <span id="stageEraBadge" class="era-pill">E1 // MK.I</span>
+            <span id="stageMachineTitle" class="stage-title">粉碎机 Mk.I</span>
+            <span id="stageDimInfo" class="tag-muted">210×184 px</span>
+          </div>
+          <div class="stage-coords">
+            <span id="cursorCoord">X: --  Y: --</span>
+            <span id="statusToast" class="toast">READY</span>
+          </div>
+        </div>
+
+        <div class="canvas-viewport" id="canvasViewport">
+          <div class="canvas-frame">
+            <canvas id="uiCanvas"></canvas>
+          </div>
+        </div>
+
+        <!-- 底部实时动效语言与 Java 代码检查台 -->
+        <div class="code-drawer">
+          <div class="drawer-tabs">
+            <button class="tab-btn active" data-codetab="motion_dsl">UEG-ML 动效语言</button>
+            <button class="tab-btn" data-codetab="screen_java">MC 1.21.1 Screen.java</button>
+            <button class="tab-btn" data-codetab="spec_java">UiSpec.java（槽位坐标）</button>
+            <button class="tab-btn" data-codetab="runtime_motion_java">UegMotion.java</button>
+            <button class="tab-btn" data-codetab="blueprint_json">Blueprint JSON</button>
+            <div class="spacer"></div>
+            <button id="btnCopyCode" class="btn-mini">复制代码</button>
+          </div>
+          <pre id="codePreview" class="code-preview"></pre>
+        </div>
+      </section>
+
+      <!-- 右栏：实时模拟 & 动效语言编辑器 & 组件属性 -->
+      <aside class="panel-right">
+        <div class="right-tabs">
+          <button class="rtab-btn active" data-rtab="sim">动效与状态模拟</button>
+          <button class="rtab-btn" data-rtab="props">机器与组件属性</button>
+        </div>
+
+        <!-- Tab 1: 实时状态模拟 + 动效语言参数 -->
+        <div class="rtab-pane active" id="rtab-sim">
+          <section class="card-block">
+            <div class="block-head">
+              <span>实时运行态模拟器</span>
+              <label class="chk-inline"><input type="checkbox" id="simAutoLoop" checked /> 自动演示</label>
+            </div>
+            <div class="status-pills" id="statusPills">
+              <button data-status="active" class="pill active">ACTIVE</button>
+              <button data-status="idle" class="pill">IDLE</button>
+              <button data-status="full" class="pill">FULL</button>
+              <button data-status="warning" class="pill">WARN</button>
+              <button data-status="alert" class="pill">ALERT</button>
+            </div>
+
+            <div class="slider-stack">
+              <div class="slider-row">
+                <label>主工艺进度 <em id="val_progress">64%</em></label>
+                <input type="range" id="sim_progress" min="0" max="100" value="64" />
+              </div>
+              <div class="slider-row">
+                <label>并行通道 B <em id="val_progress_2">38%</em></label>
+                <input type="range" id="sim_progress_2" min="0" max="100" value="38" />
+              </div>
+              <div class="slider-row">
+                <label>电量储备 <em id="val_energy">72%</em></label>
+                <input type="range" id="sim_energy" min="0" max="100" value="72" />
+              </div>
+              <div class="slider-row">
+                <label>蒸汽/流体 <em id="val_fluid">68%</em></label>
+                <input type="range" id="sim_fluid" min="0" max="100" value="68" />
+              </div>
+              <div class="slider-row">
+                <label>燃料燃烧 <em id="val_burn">55%</em></label>
+                <input type="range" id="sim_burn" min="0" max="100" value="55" />
+              </div>
+              <div class="slider-row">
+                <label>高度 Y / 功率 <em id="val_altitude_y">144</em></label>
+                <input type="range" id="sim_altitude_y" min="0" max="320" value="144" />
+              </div>
+            </div>
+          </section>
+
+          <section class="card-block">
+            <div class="block-head">
+              <span>UEG-ML 动效语言参数</span>
+            </div>
+            <div class="form-grid">
+              <label>开机自检模式
+                <select id="mot_boot_mode"></select>
+              </label>
+              <label>展开缓动曲线
+                <select id="mot_boot_easing"></select>
+              </label>
+              <label>开机时长 (ms)
+                <input type="number" id="mot_boot_duration" min="0" max="1500" step="20" />
+              </label>
+              <label>扫描线速度 (px/s)
+                <input type="number" id="mot_scan_speed" min="0" max="120" step="2" />
+              </label>
+              <label>扫描线透明度
+                <input type="number" id="mot_scan_alpha" min="0" max="0.5" step="0.01" />
+              </label>
+              <label>脉冲周期 (ms)
+                <input type="number" id="mot_pulse_period" min="200" max="3000" step="50" />
+              </label>
+              <label class="chk-row"><input type="checkbox" id="mot_scan_enabled" /> 启用环境扫描线</label>
+              <label class="chk-row"><input type="checkbox" id="mot_lock_flash" /> 启用角标锁定闪光</label>
+              <label class="chk-row"><input type="checkbox" id="mot_hover_reticle" /> 启用悬停十字准星</label>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 2: 机器元数据 + 选中组件属性 -->
+        <div class="rtab-pane" id="rtab-props">
+          <section class="card-block">
+            <div class="block-head"><span>机器元信息 &amp; 时代主题</span></div>
+            <div class="form-grid">
+              <label>时代主题色票
+                <select id="meta_theme"></select>
+              </label>
+              <label>机器 ID (snake_case)
+                <input type="text" id="meta_id" />
+              </label>
+              <label>中文名称
+                <input type="text" id="meta_name_zh" />
+              </label>
+              <label>工程代号 (顶栏)
+                <input type="text" id="meta_code" />
+              </label>
+              <label>时代徽章文字
+                <input type="text" id="meta_era_badge" />
+              </label>
+              <label>底边编号
+                <input type="text" id="meta_serial" />
+              </label>
+              <label>画布宽度 (px)
+                <input type="number" id="meta_width" min="160" max="256" />
+              </label>
+              <label>画布高度 (px)
+                <input type="number" id="meta_height" min="140" max="256" />
+              </label>
+            </div>
+          </section>
+
+          <section class="card-block">
+            <div class="block-head">
+              <span>选中组件属性</span>
+              <div class="btn-row-mini">
+                <button id="btnDupWidget" class="btn-mini">复制</button>
+                <button id="btnDelWidget" class="btn-mini btn-danger">删除</button>
+              </div>
+            </div>
+            <div id="widgetPropForm" class="form-grid">
+              <div class="empty-hint">在画布或左侧层级中点击组件以编辑坐标、样式与数据绑定。支持拖拽移动、方向键微调。</div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/motion_runtime.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
