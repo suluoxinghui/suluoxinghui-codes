@@ -1,7 +1,7 @@
 # Codex 工程交付说明 · UEG /《流浪地球》风格 UI 系统与工作台
 
 > **交付对象**：Codex（后续主要负责 Minecraft 1.21.1 Fabric 模组机器逻辑、ScreenHandler、服务端同步与接入开发）
-> **交付范围**：`tools/ui-workbench/` 完整可视化 UI 制作工作台 + Python 程序化像素素材引擎 + UEG-ML 动效语言规范 + MC 1.21.1 Java 运行时代码生成器 + E1~E2 全部 11 台机器蓝图与成品产出
+> **交付范围**：`tools/ui-workbench/` 完整可视化 UI 制作工作台 + Python 程序化像素素材引擎 + UEG-ML 动效语言规范 + MC 1.21.1 Java 运行时代码生成器 + E1~E2 全部 13 台机器蓝图与成品产出
 > **当前仓库状态**：现有 `src/` 模组代码**保持原样未改动**；所有生成产物位于 `tools/ui-workbench/output/`，按标准结构镜像 `src/main/resources` 与 `src/main/java`，可随时按单台或批量接入。
 
 ---
@@ -35,7 +35,7 @@
 | 主题 ID | 适用时代 | 主强调色 | 视觉定位 |
 | --- | --- | --- | --- |
 | `e1_industrial` | E1（4 台 Mk.I） | `#FF7A1A` 工业琥珀橙 | 2044 重工业试车台 / 行星发动机控制台 |
-| `e2_electric` | E2（7 台 Mk.II + 发电机） | `#29D3FF` UEG 冰蓝青 | 550A / 550W 数字化电力终端 |
+| `e2_electric` | E2（9 台 Mk.II + 电炉/合金炉 + 发电机） | `#29D3FF` UEG 冰蓝青 | 550A / 550W 数字化电力终端 |
 | `e3_nuclear` | E3 核电（预留） | `#E5D429` 辐射警示黄 | 核裂变反应堆监控 |
 | `e4_fusion` | E4 聚变（预留） | `#66E0FF` 等离子青白 | 托卡马克磁约束终端 |
 | `e6_annihilation` | E6 湮灭（预留） | `#FF2E43` MOSS 告警红 | 终局反物质 / 湮灭反应腔 |
@@ -95,16 +95,16 @@ tools/ui-workbench/
 └── output/                             # 已生成的全套成品（不触碰 src/）
     ├── assets/annihilation/textures/gui/
     │   ├── ueg_atlas.png               # 公共组件精灵图集 (256×256)
-    │   └── machines/*.png              # 11 台机器 256×256 MC 标准贴图
-    ├── assets/annihilation/ui/*.json   # 11 份客户端运行时布局 JSON
-    ├── motion-dsl/*.uegml              # 11 份可读动效语言声明
-    ├── previews/                       # 11 张 3× 高清预览图 + contact_sheet.png 总览图
+    │   └── machines/*.png              # 13 台机器 256×256 MC 标准贴图
+    ├── assets/annihilation/ui/*.json   # 13 份客户端运行时布局 JSON
+    ├── motion-dsl/*.uegml              # 13 份可读动效语言声明
+    ├── previews/                       # 13 张 3× 动态高清预览图 + contact_sheet.png 总览图
     └── java/com/annihilation/client/ui/
         ├── UegTheme.java               # 通用色票 record
         ├── UegMotion.java              # UEG-ML 动效运行时
         ├── UegPrimitives.java          # DrawContext 像素绘制原语
         ├── UegMachineScreen.java       # HandledScreen<T> 通用基类
-        └── machines/                   # 11 组 <Machine>UiSpec.java + <Machine>UegScreen.java
+        └── machines/                   # 13 组 <Machine>UiSpec.java + <Machine>UegScreen.java
 ```
 
 ---
@@ -120,7 +120,7 @@ tools/ui-workbench/
 ### 4.2 单台机器接入步骤（以现有 2 台已注册机器为例）
 1. **`crusher_mk1`（现有 `Crusher_mk1ScreenHandler` + `Crusher_mk1Screen`）**：
    - 将 `Crusher_mk1ScreenHandler` 中的输入/输出槽位与玩家背包坐标改为引用 `CrusherMk1UiSpec.SLOT_IN_0_X/Y`、`SLOT_OUT_0_X/Y`、`PLAYER_INV_X/Y`、`PLAYER_HOTBAR_Y`；
-   - 在 `AnnihilationClient` 中注册 `CrusherMk1UegScreen`（传入 `TelemetrySource` 适配器，读取 `handler.getScaledProgress()` 等同步字段）。
+   - 在 `AnnihilationClient` 中注册 `CrusherMk1UegScreen`（传入 `TelemetrySource` 适配器，注意 `progress()` / `energyRatio()` / `burnRatio()` 均返回 **`0.0f ~ 1.0f` 归一化进度比**，而不是原版像素宽度；例如 `handler.getProgress() / (float) Math.max(1, handler.getMaxProgress())`）。
 2. **`thermal_generator` / `furnace_generator` 命名映射注意**：
    - 大纲 `docs/item-ids-e0-e2.md` 中火力发电机 id 为 `thermal_generator`，但代码仓库目前注册为 `furnace_generator`（`Furnace_generatorScreen`、`Furnace_generatorScreenHandler`）。
    - 蓝图 `thermal_generator.json` 已标注 `"legacy_id": "furnace_generator"`。接入时请确认是保留 `furnace_generator` 复用 `ThermalGeneratorUiSpec` 贴图，还是统一迁移注册名为 `thermal_generator`。

@@ -2,7 +2,7 @@
 批量构建与导出 CLI：
 读取 blueprints/*.json，程序化生成全部：
 1. 公共精灵图集 ueg_atlas.png + 每台机器的 256x256 PNG 底图
-2. 3x 高清预览图 + 全 11 台 E1~E2 机器拼图总览 contact_sheet.png
+2. 3x 动态高清预览图 + 全量 E1~E2 机器动态拼图总览 contact_sheet.png
 3. 客户端运行时 JSON（assets/annihilation/ui/*.json）
 4. Minecraft 1.21.1 Java 动效语言运行时库与每台机器 UiSpec / Screen 代码
 
