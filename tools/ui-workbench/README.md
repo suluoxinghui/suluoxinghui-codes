@@ -1,8 +1,8 @@
 # UEG // 流浪地球风格 UI 制作工作台（Annihilation Mod）
 
-面向 **Annihilation Sword（Fabric 1.21.1）** 的独立硬科幻 FUI 制作工作台，参考《流浪地球》/《流浪地球2》的 UEG 工程终端与 550W 控制台美学，集 **可视化拖拽布局、实时动效语言预览、Python 程序化像素素材生成、Minecraft 1.21.1 Java 代码生成** 于一体。
+面向 **Annihilation Sword（Fabric 1.21.1）** 的独立硬科幻 FUI 制作工作台，参考《流浪地球》/《流浪地球2》的 UEG 工程终端与 550W 控制台美学，集 **可视化拖拽编辑、实时布局体检、60fps 动效语言预览、Python 程序化像素素材生成、Minecraft 1.21.1 Java 运行时与悬停卡片代码生成** 于一体。
 
-> 当前为安全隔离模式：所有构建与导出默认写入 `tools/ui-workbench/output/`，**不会自动修改模组 `src/` 下的任何现有 Java 代码**。
+> 默认导出写入 `tools/ui-workbench/output/`，**不会擅自修改模组 `src/`**；当确认好方案后，也可在工作台「导出 / 接入 Mod」弹窗中预览清单并一键同步到 `src/main/`。
 
 ---
 
@@ -17,40 +17,38 @@ python server.py --port 8765
 ```
 
 浏览器自动打开 `http://127.0.0.1:8765`：
-- 左侧切换 **E1~E2 全部 11 台机器预设蓝图**，或点击 `+ 新建` 创建新机器；
-- 画布支持鼠标拖拽、2px 吸附、方向键 1px / `Shift+方向键` 4px 微调、`Delete` 删除；
-- 右侧可实时模拟 `progress / energy / fluid / burn / altitude_y` 及 `ACTIVE / IDLE / FULL / WARN / ALERT` 状态，并实时调整 **UEG-ML 动效语言**（开机扫描展开、中线展开、准星锁定、扫描线速度、脉冲周期）；
-- 底部代码面板实时预览 `UEG-ML`、`Screen.java`、`UiSpec.java`、`UegMotion.java`、`Blueprint JSON`；
-- 点击 **「导出当前」** 或 **「批量生成全部 11 台」** 一键产出全部 PNG 贴图与 Java 代码。
+- **E1~E2 全覆盖 13 台预设蓝图**（E1 4 台 + E2 9 台，含双通道 Mk.II 粉碎/压板/齿轮/线圈机），支持关键词搜索、时代筛选、克隆、删除与恢复预设；
+- **UEG 新建机器向导**：内置 7 套原型模板（单路加工、双路并行、三路合金、燃料发电、蒸汽发电、风力遥测、空白画布），实时校验 ID；
+- **人性化可视化画布**：
+  - 鼠标拖拽移动 + **智能对齐吸附引导线** + 选中组件**右下角黄色手柄直接调宽高**；
+  - 完整 **撤销 / 重做（`Ctrl+Z` / `Ctrl+Y`，60 步历史）**、未保存红点提示与 `Ctrl+S` 快捷保存；
+  - **模拟物品**（实时在槽位内显示物品与堆叠数字 `32`/`64`，提前规避数字遮挡遥测文字）与 **槽位坐标**（叠加 `#0` 索引）一键开关；
+  - **实时布局体检器（Layout Linter）**：自动检测槽位索引冲突、槽位重叠、画布越界、压住面板标题等问题，点击即定位；
+  - 悬停能量柱、蒸汽储罐、进度器、状态灯或槽位时，实时呈现与 MC 1.21.1 一致的 **UEG 科技感悬浮卡片**；
+- **可调高度代码检查台**：支持预览并一键复制 `UEG-ML`、`Screen.java`、`UiSpec.java`、`UegMachineScreen.java`、`UegPrimitives.java`、`UegMotion.java`、`Blueprint JSON`，并支持一键下载当前机器 256×256 MC 贴图 PNG。
 
-### 方式 2：命令行一键批量生成全部素材与代码
+### 方式 2：命令行批量构建与自动化测试
 ```powershell
+# 批量重生成全部 13 台机器素材、动态预览图、总览拼图与 MC 1.21.1 Java 代码
 python E:\SLXHUI\suluoxinghui-codes\tools\ui-workbench\generator\build_all.py
+
+# 运行全套单元测试与 HTTP API 端到端集成测试
+python -m unittest discover -s E:\SLXHUI\suluoxinghui-codes\tools\ui-workbench\tests -v
 ```
 
 ---
 
 ## 目录说明
 
-- `blueprints/`：E1~E2 全部 11 台机器的声明式 JSON 蓝图（E1 4 台 + E2 7 台）。
+- `blueprints/`：E1~E2 全部 13 台机器的声明式 JSON 蓝图（唯一事实源）。
 - `generator/`：
   - `themes.py`：E1~E6 全时代色票与切角几何 Token。
-  - `motion_lang.py`：UEG-ML 动效语言规范与格式化输出。
-  - `texture_gen.py`：Python + Pillow 程序化像素素材生成引擎（256×256 MC GUI 底图 + `ueg_atlas.png` 公共图集 + 3× 预览图）。
-  - `java_codegen.py`：MC 1.21.1 Fabric `DrawContext` 动效运行时库与每台机器的 `*UiSpec.java` / `*UegScreen.java` 代码生成器。
-  - `build_all.py`：批量构建 CLI 与 11 台机器总览拼图生成。
-- `web/`：可视化工作台前端（含 1:1 复现 Java 运行时数学公式的 `motion_runtime.js`）。
-- `output/`：构建产物目录：
-  - `output/assets/annihilation/textures/gui/`（公共图集 + 11 台机器 256×256 PNG 底图）
-  - `output/assets/annihilation/ui/`（运行时 JSON 蓝图）
-  - `output/java/com/annihilation/client/ui/`（通用动效引擎 4 个类 + 11 台机器 `UiSpec` / `UegScreen`）
-  - `output/motion-dsl/`（每台机器可读 `.uegml` 动效声明）
-  - `output/previews/`（单机 3× 高清预览图 + `contact_sheet.png` 11 台合集总览图）
-
----
-
-## 后续接入到 Mod 工程（随时可做）
-
-当你准备好把某台机器接入到 Minecraft 1.21.1 模组时，只需两步：
-1. 将 `output/assets/annihilation/textures/gui/` 复制到 `src/main/resources/assets/annihilation/textures/gui/`；
-2. 将 `output/java/com/annihilation/client/ui/` 复制到 `src/main/java/com/annihilation/client/ui/`，在 `ScreenHandler` 中使用 `<Machine>UiSpec.SLOT_*_X / Y` 与 `PLAYER_INV_X / Y`，并在 `AnnihilationClient` 注册 `<Machine>UegScreen` 即可。
+  - `motion_lang.py`：UEG-ML 动效语言规范与 DSL 格式化。
+  - `presets.py`：13 台预设蓝图与 7 套新建原型工厂。
+  - `linter.py`：布局碰撞、索引重复与越界体检器。
+  - `texture_gen.py`：Pillow 像素级 256×256 静态底图 + 公共图集 + 动态点亮预览图生成引擎。
+  - `java_codegen.py`：MC 1.21.1 Fabric 动效与绘制库（无 GL Scissor 泄漏的全息扫描遮罩、`0.75f` 自动适配遥测字体、`drawUegTooltip` 科技卡片、`drawSlotBrackets` 槽位锁定框）与每台机器 `UiSpec` / `UegScreen` 生成器。
+  - `build_all.py`：批量构建 CLI 与 13 台机器动态总览拼图 `contact_sheet.png`。
+- `web/`：可视化工作台前端（含 1:1 复现 Java 动效与 3×5 点阵字库的 `motion_runtime.js`）。
+- `tests/`：`test_workbench.py` 自动化测试套件。
+- `output/`：构建产物目录（贴图、图集、动态预览图、总览拼图、`.uegml` 与 MC 1.21.1 Java 代码）。

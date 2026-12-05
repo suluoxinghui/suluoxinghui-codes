@@ -185,30 +185,46 @@ public final class UegMotion {
     }
 
     public long elapsedMs() {
-        return Math.max(0L, Util.getMeasuringTimeMs() - openedAtMs);
+        return elapsedMs(Util.getMeasuringTimeMs());
+    }
+
+    public long elapsedMs(long nowMs) {
+        return Math.max(0L, nowMs - openedAtMs);
     }
 
     /** 归一化开机自检进度 [0..1]（已应用缓动曲线） */
     public float bootProgress() {
+        return bootProgress(Util.getMeasuringTimeMs());
+    }
+
+    public float bootProgress(long nowMs) {
         if (spec.bootMode() == BootMode.NONE || spec.bootDurationMs() <= 0) {
             return 1.0f;
         }
-        float raw = Math.min(1.0f, elapsedMs() / (float) spec.bootDurationMs());
+        float raw = Math.min(1.0f, elapsedMs(nowMs) / (float) spec.bootDurationMs());
         return ease(spec.bootEasing(), raw);
     }
 
     public boolean isBooting() {
+        return isBooting(Util.getMeasuringTimeMs());
+    }
+
+    public boolean isBooting(long nowMs) {
         return spec.bootMode() != BootMode.NONE
                 && spec.bootDurationMs() > 0
-                && elapsedMs() < spec.bootDurationMs();
+                && elapsedMs(nowMs) < spec.bootDurationMs();
     }
 
     /** 开机锁定瞬间的角标高光强度 [0..1] */
     public float lockFlashAlpha() {
+        return lockFlashAlpha(Util.getMeasuringTimeMs());
+    }
+
+    public float lockFlashAlpha(long nowMs) {
         if (!spec.bracketLockFlash() || spec.bootMode() == BootMode.NONE) {
             return 0.0f;
         }
-        long after = elapsedMs() - spec.bootDurationMs();
+        long after = elapsedMs(nowMs) - spec.bootDurationMs();
         if (after < 0 || after > 180) {
             return 0.0f;
         }
@@ -217,10 +233,14 @@ public final class UegMotion {
 
     /** 当前环境扫描线相对高度偏移（像素） */
     public int scanlineOffsetY(int panelHeight) {
+        return scanlineOffsetY(panelHeight, Util.getMeasuringTimeMs());
+    }
+
+    public int scanlineOffsetY(int panelHeight, long nowMs) {
         if (!spec.scanlineEnabled() || panelHeight <= 0) {
             return -1;
         }
-        float sec = Util.getMeasuringTimeMs() / 1000.0f;
+        float sec = nowMs / 1000.0f;
         return Math.floorMod(Math.round(sec * spec.scanlineSpeedPxPerSec()), panelHeight);
     }
 
@@ -292,7 +312,10 @@ def generate_ueg_primitives_java() -> str:
 
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.Util;
+
+import java.util.List;
 
 /**
  * 流浪地球 / UEG 硬科幻工业 UI 绘制原语（Minecraft 1.21.1 Fabric DrawContext）。
@@ -420,21 +443,25 @@ public final class UegPrimitives {
                 }
             }
             case "coil_wind" -> {
-                // 绕线线圈逐匝亮起
+                // 绕线线圈逐匝亮起（水平居中）
                 int turns = Math.max(3, (w - 8) / 4);
                 int activeTurns = Math.round(turns * p);
+                int totalW = turns * 4 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < turns; i++) {
-                    int cx = x + 4 + i * 4;
+                    int cx = startX + i * 4;
                     int col = i < activeTurns ? theme.accentPrimary() : theme.borderDim();
                     ctx.fill(cx, y + 3, cx + 2, y + h - 4, col);
                 }
             }
             case "furnace_heat" -> {
-                // 电弧/热能分级辐射栏
+                // 电弧/热能分级辐射栏（水平居中）
                 int bars = Math.max(4, (w - 6) / 5);
                 int lit = Math.round(bars * p);
+                int totalW = bars * 5 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < bars; i++) {
-                    int bx = x + 3 + i * 5;
+                    int bx = startX + i * 5;
                     int col = i < lit ? (i > bars * 0.7f ? theme.energyHigh() : theme.accentPrimary()) : theme.borderDim();
                     ctx.fill(bx, y + 3, bx + 3, y + h - 5, col);
                 }
@@ -448,11 +475,13 @@ public final class UegPrimitives {
                 }
             }
             default -> {
-                // chevron_arrow: 流浪地球斜切导流箭头逐段扫光
+                // chevron_arrow: 流浪地球斜切导流箭头逐段扫光（水平居中）
                 int count = Math.max(1, (w - 6) / 6);
                 int activeStep = motion.chevronStepIndex(count + 2);
+                int totalW = count * 6 - 2;
+                int startX = x + Math.max(3, (w - totalW) / 2);
                 for (int i = 0; i < count; i++) {
-                    int cx = x + 3 + i * 6;
+                    int cx = startX + i * 6;
                     boolean filled = (i / (float) count) < p;
                     boolean pulse = (p > 0.01f && i == activeStep);
                     int col = pulse ? theme.accentSecondary()
@@ -510,17 +539,89 @@ public final class UegPrimitives {
         ctx.fill(x, y, x + w, y + h, UegTheme.withAlpha(theme.accentPrimary(), 0.14f));
     }
 
-    /** 工业单行遥测读数（支持 0.75f 紧凑缩放在小面板内防溢出） */
+    /** 仅绘制槽位四角锁定括号（不覆盖 16x16 物品图标像素） */
+    public static void drawSlotBrackets(DrawContext ctx, int x, int y, int w, int h, UegTheme theme) {
+        drawCornerBrackets(ctx, x, y, w, h, 4, theme.accentSecondary());
+    }
+
+    /** 工业单行遥测读数（默认 0.75f 紧凑缩放并在超宽时自动适配，避免遮挡邻近组件） */
     public static void drawTelemetryText(
             DrawContext ctx, TextRenderer tr, String text, int x, int y, int w, String align, int color
     ) {
-        int tw = tr.getWidth(text);
-        int drawX = switch (align) {
-            case "center" -> x + (w - tw) / 2;
-            case "right" -> x + w - tw;
-            default -> x;
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int rawW = tr.getWidth(text);
+        float scale = 0.75f;
+        if (w > 0 && rawW * scale > w) {
+            scale = Math.max(0.5f, w / (float) rawW);
+        }
+        float scaledW = rawW * scale;
+        float drawX = switch (align) {
+            case "center" -> x + (w - scaledW) * 0.5f;
+            case "right" -> x + w - scaledW;
+            default -> (float) x;
         };
-        ctx.drawText(tr, text, drawX, y, color, false);
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(drawX, y + 0.5f, 0.0f);
+        ctx.getMatrices().scale(scale, scale, 1.0f);
+        ctx.drawText(tr, text, 0, 0, color, false);
+        ctx.getMatrices().pop();
+    }
+
+    /** 鼠标命中区域检测（供能量柱、流体槽、进度器悬停提示卡片使用） */
+    public static boolean isInside(int mouseX, int mouseY, int x, int y, int w, int h) {
+        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    /** 流浪地球 / UEG 风格悬停遥测数据卡片（自动防越界翻转，位于 z = 400f） */
+    public static void drawUegTooltip(
+            DrawContext ctx, TextRenderer tr, int mouseX, int mouseY,
+            int screenW, int screenH, UegTheme theme, List<Text> lines
+    ) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        int maxTextW = 0;
+        for (Text line : lines) {
+            maxTextW = Math.max(maxTextW, tr.getWidth(line));
+        }
+        int padX = 7;
+        int padY = 5;
+        int lineH = 10;
+        int boxW = maxTextW + padX * 2 + 3;
+        int boxH = lines.size() * lineH + padY * 2 - 2;
+
+        int bx = mouseX + 10;
+        int by = mouseY - 12;
+        if (bx + boxW > screenW - 4) {
+            bx = Math.max(4, mouseX - boxW - 10);
+        }
+        if (by + boxH > screenH - 4) {
+            by = Math.max(4, screenH - boxH - 4);
+        }
+        if (by < 4) {
+            by = 4;
+        }
+
+        ctx.getMatrices().push();
+        try {
+            ctx.getMatrices().translate(0.0f, 0.0f, 400.0f);
+            // 深钢半透明底板 + 边框 + 左侧主色竖条
+            ctx.fill(bx, by, bx + boxW, by + boxH, UegTheme.withAlpha(theme.bgOuter(), 0.94f));
+            ctx.fill(bx, by, bx + 2, by + boxH, theme.accentPrimary());
+            ctx.fill(bx, by, bx + boxW, by + 1, theme.borderMid());
+            ctx.fill(bx, by + boxH - 1, bx + boxW, by + boxH, theme.borderMid());
+            ctx.fill(bx + boxW - 1, by, bx + boxW, by + boxH, theme.borderMid());
+            drawCornerBrackets(ctx, bx, by, boxW, boxH, 3, theme.accentSecondary());
+
+            for (int i = 0; i < lines.size(); i++) {
+                int col = (i == 0) ? theme.accentSecondary() : theme.textPrimary();
+                ctx.drawText(tr, lines.get(i), bx + padX + 2, by + padY + i * lineH, col, false);
+            }
+        } finally {
+            ctx.getMatrices().pop();
+        }
     }
 }
 """
@@ -535,14 +636,15 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 
 /**
  * 流浪地球 / UEG 风格机器界面通用基类（Minecraft 1.21.1 Fabric）。
  *
  * 自动处理：
  * - 256×256 程序化底图绘制
- * - UEG 开机自检展开动效（SCAN_REVEAL / CENTER_EXPAND / TELEMETRY_LOCK）
- * - 环境低透明扫描线与角标锁定高光
+ * - UEG 全息扫描遮罩开机自检动效（绝不使用 GL Scissor，避免污染世界渲染视口且同步覆盖槽位物品）
+ * - 环境低透明扫描线、角标锁定高光与悬停槽位准星
  * - 子类只需覆写 renderUegWidgets() 即可接入所有动态仪表与工艺动画
  */
 public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledScreen<T> {
@@ -550,6 +652,8 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
     protected final Identifier backgroundTexture;
     protected final UegTheme theme;
     protected final UegMotion motion;
+    private boolean bootedOnce = false;
+    private long frameNowMs;
 
     protected UegMachineScreen(
             T handler,
@@ -572,7 +676,10 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
     @Override
     protected void init() {
         super.init();
-        this.motion.triggerBoot();
+        if (!this.bootedOnce) {
+            this.motion.triggerBoot();
+            this.bootedOnce = true;
+        }
         // UEG 顶栏由程序化底图与遥测组件绘制，隐藏原版左上/背包灰字避免重叠
         this.titleX = -10000;
         this.playerInventoryTitleX = -10000;
@@ -582,67 +689,108 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
     protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
         int left = this.x;
         int top = this.y;
-        float boot = this.motion.bootProgress();
-
-        if (this.motion.isBooting()) {
-            applyBootScissor(context, left, top, boot);
-        }
 
         context.drawTexture(this.backgroundTexture, left, top, 0, 0, this.backgroundWidth, this.backgroundHeight);
         renderUegWidgets(context, left, top, mouseX, mouseY, delta);
-        renderAmbientScanline(context, left, top);
-
-        if (this.motion.isBooting()) {
-            context.disableScissor();
-            renderBootScanBeam(context, left, top, boot);
-        }
-
-        float flash = this.motion.lockFlashAlpha();
-        if (flash > 0.01f) {
-            UegPrimitives.drawCornerBrackets(
-                    context, left, top, this.backgroundWidth, this.backgroundHeight,
-                    8, UegTheme.withAlpha(this.theme.accentSecondary(), flash)
-            );
-        }
+        renderAmbientScanline(context, left, top, this.frameNowMs);
     }
 
-    private void applyBootScissor(DrawContext context, int left, int top, float boot) {
-        switch (this.motion.spec().bootMode()) {
-            case SCAN_REVEAL -> {
-                int revealH = Math.max(4, Math.round(this.backgroundHeight * boot));
-                context.enableScissor(left, top, left + this.backgroundWidth, top + revealH);
+    private void renderBootOverlay(DrawContext context, int left, int top, long nowMs) {
+        boolean booting = this.motion.isBooting(nowMs);
+        float boot = this.motion.bootProgress(nowMs);
+        float flash = this.motion.lockFlashAlpha(nowMs);
+
+        if (!booting && flash <= 0.01f) {
+            return;
+        }
+
+        context.getMatrices().push();
+        try {
+            // z = 320f：覆盖 3D 槽位物品与数量文字，但位于原版 Tooltip（z = 400）之下
+            context.getMatrices().translate(0.0f, 0.0f, 320.0f);
+
+            if (booting) {
+                switch (this.motion.spec().bootMode()) {
+                    case SCAN_REVEAL -> {
+                        int beamY = top + Math.round(this.backgroundHeight * boot);
+                        int shutterTop = Math.max(top + 2, Math.min(top + this.backgroundHeight - 2, beamY));
+                        if (shutterTop < top + this.backgroundHeight - 2) {
+                            context.fill(
+                                    left + 2, shutterTop,
+                                    left + this.backgroundWidth - 2, top + this.backgroundHeight - 2,
+                                    UegTheme.withAlpha(this.theme.bgOuter(), 0.92f)
+                            );
+                        }
+                        int glowTop = Math.max(top + 2, beamY - 5);
+                        if (beamY > glowTop) {
+                            context.fill(
+                                    left + 4, glowTop,
+                                    left + this.backgroundWidth - 4, beamY,
+                                    UegTheme.withAlpha(this.theme.accentPrimary(), 0.25f)
+                            );
+                        }
+                        context.fill(
+                                left + 4, Math.max(top + 2, beamY - 1),
+                                left + this.backgroundWidth - 4, Math.min(top + this.backgroundHeight - 2, beamY + 1),
+                                this.theme.accentSecondary()
+                        );
+                    }
+                    case CENTER_EXPAND -> {
+                        int midY = top + this.backgroundHeight / 2;
+                        int halfH = Math.max(2, Math.round((this.backgroundHeight / 2.0f) * boot));
+                        int topEdge = Math.max(top + 2, midY - halfH);
+                        int botEdge = Math.min(top + this.backgroundHeight - 2, midY + halfH);
+                        int shutterCol = UegTheme.withAlpha(this.theme.bgOuter(), 0.92f);
+
+                        if (topEdge > top + 2) {
+                            context.fill(left + 2, top + 2, left + this.backgroundWidth - 2, topEdge, shutterCol);
+                            context.fill(left + 4, topEdge, left + this.backgroundWidth - 4, Math.min(botEdge, topEdge + 1), this.theme.accentSecondary());
+                        }
+                        if (botEdge < top + this.backgroundHeight - 2) {
+                            context.fill(left + 2, botEdge, left + this.backgroundWidth - 2, top + this.backgroundHeight - 2, shutterCol);
+                            context.fill(left + 4, Math.max(topEdge, botEdge - 1), left + this.backgroundWidth - 4, botEdge, this.theme.accentSecondary());
+                        }
+                    }
+                    case TELEMETRY_LOCK -> {
+                        float veilAlpha = Math.max(0.0f, (1.0f - boot) * 0.55f);
+                        if (veilAlpha > 0.01f) {
+                            context.fill(
+                                    left + 2, top + 2,
+                                    left + this.backgroundWidth - 2, top + this.backgroundHeight - 2,
+                                    UegTheme.withAlpha(this.theme.bgOuter(), veilAlpha)
+                            );
+                        }
+                        int pad = Math.round((1.0f - boot) * 12.0f);
+                        UegPrimitives.drawCornerBrackets(
+                                context, left - pad, top - pad,
+                                this.backgroundWidth + pad * 2, this.backgroundHeight + pad * 2,
+                                10, this.theme.accentSecondary()
+                        );
+                    }
+                    case NONE -> {
+                    }
+                }
             }
-            case CENTER_EXPAND -> {
-                int halfH = Math.max(2, Math.round((this.backgroundHeight / 2.0f) * boot));
-                int midY = top + this.backgroundHeight / 2;
-                context.enableScissor(left, midY - halfH, left + this.backgroundWidth, midY + halfH);
-            }
-            case TELEMETRY_LOCK -> {
-                int pad = Math.round((1.0f - boot) * 14.0f);
-                context.enableScissor(left, top, left + this.backgroundWidth, top + this.backgroundHeight);
+
+            if (flash > 0.01f) {
                 UegPrimitives.drawCornerBrackets(
-                        context, left - pad, top - pad,
-                        this.backgroundWidth + pad * 2, this.backgroundHeight + pad * 2,
-                        10, this.theme.accentPrimary()
+                        context, left, top, this.backgroundWidth, this.backgroundHeight,
+                        8, UegTheme.withAlpha(this.theme.accentSecondary(), flash)
                 );
             }
-            case NONE -> {
-            }
+        } finally {
+            context.getMatrices().pop();
         }
     }
 
-    private void renderBootScanBeam(DrawContext context, int left, int top, float boot) {
-        if (this.motion.spec().bootMode() == UegMotion.BootMode.SCAN_REVEAL) {
-            int beamY = top + Math.round(this.backgroundHeight * boot);
-            context.fill(left + 4, beamY - 1, left + this.backgroundWidth - 4, beamY + 1, this.theme.accentSecondary());
-        }
-    }
-
-    private void renderAmbientScanline(DrawContext context, int left, int top) {
-        int scanY = this.motion.scanlineOffsetY(this.backgroundHeight - 6);
+    private void renderAmbientScanline(DrawContext context, int left, int top, long nowMs) {
+        int bandTop = top + 22;
+        int bandHeight = Math.max(1, this.backgroundHeight - 30);
+        int scanY = this.motion.scanlineOffsetY(bandHeight, nowMs);
         if (scanY >= 0) {
             int col = UegTheme.withAlpha(this.theme.accentPrimary(), this.motion.spec().scanlineAlpha());
-            context.fill(left + 4, top + 3 + scanY, left + this.backgroundWidth - 4, top + 4 + scanY, col);
+            int py = bandTop + scanY;
+            context.fill(left + 6, py, left + this.backgroundWidth - 6, py + 1, col);
         }
     }
 
@@ -651,10 +799,42 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
             DrawContext context, int left, int top, int mouseX, int mouseY, float delta
     );
 
+    /** 子类可覆写此方法绘制仪表悬停时的 UEG 科技遥测卡片（默认空实现，不与物品 Tooltip 冲突） */
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+    }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        long nowMs = Util.getMeasuringTimeMs();
+        this.frameNowMs = nowMs;
         super.render(context, mouseX, mouseY, delta);
-        drawMouseoverTooltip(context, mouseX, mouseY);
+
+        boolean booting = this.motion.isBooting(nowMs);
+        if (!booting && this.motion.spec().hoverReticleEnabled() && this.focusedSlot != null) {
+            context.getMatrices().push();
+            try {
+                context.getMatrices().translate(0.0f, 0.0f, 300.0f);
+                UegPrimitives.drawSlotBrackets(
+                        context,
+                        this.x + this.focusedSlot.x - 1,
+                        this.y + this.focusedSlot.y - 1,
+                        18,
+                        18,
+                        this.theme
+                );
+            } finally {
+                context.getMatrices().pop();
+            }
+        }
+
+        renderBootOverlay(context, this.x, this.y, nowMs);
+
+        if (!booting) {
+            drawMouseoverTooltip(context, mouseX, mouseY);
+            if (this.focusedSlot == null && this.handler.getCursorStack().isEmpty()) {
+                renderUegTooltips(context, this.x, this.y, mouseX, mouseY);
+            }
+        }
     }
 }
 """
@@ -790,6 +970,16 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
             render_stmts.append(
                 f'        UegPrimitives.drawWaveform(context, left + {x}, top + {y}, {w}, {h}, {expr}, "{mode}", this.theme);'
             )
+        elif wt == "waveform" and str(wg.get("mode", "")) == "wind":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("AERO TURBINE // 风力气动波形"),\n'
+                f'                    Text.literal(data.format("ALTITUDE Y={{altitude_y}} · +{{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
         elif wt == "status_beacon":
             render_stmts.append(
                 f'        UegPrimitives.drawStatusBeacon(context, left + {x}, top + {y}, {w}, {h}, data.status(), this.theme, this.motion);'
@@ -807,7 +997,71 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
                 f'        UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("{fmt}"), left + {x}, top + {y}, {w}, "{align}", {col_expr});'
             )
 
+    tooltip_stmts: List[str] = []
+    for wg in blueprint.get("widgets", []):
+        wt = wg.get("type")
+        x = int(wg.get("x", 0))
+        y = int(wg.get("y", 0))
+        w = int(wg.get("w", 18))
+        h = int(wg.get("h", 18))
+        bind = str(wg.get("bind", "progress"))
+
+        if wt == "energy_bar":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("POWER CORE // 储能监控"),\n'
+                f'                    Text.literal(data.format("{{energy_now}} / {{energy_max}} E ({{energy_pct}}%)")),\n'
+                f'                    Text.literal(data.format("RATE: {{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "fluid_tank":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("FLUID TANK // 流体储罐"),\n'
+                f'                    Text.literal(data.format("{{fluid_mb}} mB"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "progress":
+            pct_token = "{progress_2_pct}" if bind == "progress_2" else ("{burn_pct}" if bind == "burn" else "{progress_pct}")
+            title_lbl = "CHANNEL B // 通道 B" if bind == "progress_2" else ("COMBUSTION // 燃烧进度" if bind == "burn" else "PROCESS // 工艺进度")
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("{title_lbl}"),\n'
+                f'                    Text.literal(data.format("PROGRESS: {pct_token}%"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "waveform" and str(wg.get("mode", "")) == "wind":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("AERO TURBINE // 风力气动波形"),\n'
+                f'                    Text.literal(data.format("ALTITUDE Y={{altitude_y}} · +{{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "status_beacon":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("UEG STATUS // 终端状态"),\n'
+                f'                    Text.literal("STATE: " + data.status().name())\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+
     body = "\n".join(render_stmts) if render_stmts else "        // 无动态遥测组件"
+    tooltip_body = "\n".join(tooltip_stmts) if tooltip_stmts else "        // 无可悬停遥测仪表"
 
     return f"""package com.annihilation.client.ui.machines;
 
@@ -818,6 +1072,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
+
+import java.util.List;
 
 /**
  * 自动生成自 tools/ui-workbench/blueprints/{mid}.json。
@@ -833,14 +1089,30 @@ public class {pascal}UegScreen<T extends ScreenHandler> extends UegMachineScreen
         default float energyRatio() {{ return 0.0f; }}
         default float fluidRatio() {{ return 0.0f; }}
         default float burnRatio() {{ return 0.0f; }}
+        default long energyNow() {{ return 0L; }}
+        default long energyMax() {{ return 0L; }}
+        default int fluidMb() {{ return 0; }}
+        default int powerRate() {{ return 0; }}
+        default int altitudeY() {{ return 64; }}
         default UegMotion.MachineStatus status() {{
-            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
+                    ? UegMotion.MachineStatus.ACTIVE
+                    : UegMotion.MachineStatus.IDLE;
         }}
         default String format(String template) {{
+            if (template == null) {{
+                return "";
+            }}
             return template
                     .replace("{{progress_pct}}", String.valueOf(Math.round(progress() * 100)))
+                    .replace("{{progress_2_pct}}", String.valueOf(Math.round(secondaryProgress() * 100)))
                     .replace("{{energy_pct}}", String.valueOf(Math.round(energyRatio() * 100)))
-                    .replace("{{burn_pct}}", String.valueOf(Math.round(burnRatio() * 100)));
+                    .replace("{{energy_now}}", String.valueOf(energyNow()))
+                    .replace("{{energy_max}}", String.valueOf(energyMax()))
+                    .replace("{{fluid_mb}}", String.valueOf(fluidMb()))
+                    .replace("{{burn_pct}}", String.valueOf(Math.round(burnRatio() * 100)))
+                    .replace("{{power_rate}}", String.valueOf(powerRate()))
+                    .replace("{{altitude_y}}", String.valueOf(altitudeY()));
         }}
     }}
 
@@ -863,6 +1135,11 @@ public class {pascal}UegScreen<T extends ScreenHandler> extends UegMachineScreen
     @Override
     protected void renderUegWidgets(DrawContext context, int left, int top, int mouseX, int mouseY, float delta) {{
 {body}
+    }}
+
+    @Override
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {{
+{tooltip_body}
     }}
 }}
 """

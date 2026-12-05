@@ -2,7 +2,7 @@
 批量构建与导出 CLI：
 读取 blueprints/*.json，程序化生成全部：
 1. 公共精灵图集 ueg_atlas.png + 每台机器的 256x256 PNG 底图
-2. 3x 高清预览图 + 全 11 台 E1~E2 机器拼图总览 contact_sheet.png
+2. 3x 动态高清预览图 + 全量 E1~E2 机器动态拼图总览 contact_sheet.png
 3. 客户端运行时 JSON（assets/annihilation/ui/*.json）
 4. Minecraft 1.21.1 Java 动效语言运行时库与每台机器 UiSpec / Screen 代码
 
@@ -24,12 +24,13 @@ if str(ROOT) not in sys.path:
 from generator.texture_gen import (
     generate_shared_atlas,
     save_machine_assets,
-    render_machine_texture,
+    render_live_preview,
     draw_pixel_text,
 )
 from generator.java_codegen import write_runtime_library, write_machine_java
 from generator.motion_lang import format_motion_dsl
 from generator.presets import write_all_presets
+from generator.linter import lint_blueprint
 
 
 def build_contact_sheet(blueprints: List[Dict[str, Any]], out_path: Path) -> Path:
@@ -45,7 +46,7 @@ def build_contact_sheet(blueprints: List[Dict[str, Any]], out_path: Path) -> Pat
     # Top banner
     draw.rectangle([0, 0, sheet.width, 44], fill=(14, 20, 29, 255))
     draw.line([(0, 44), (sheet.width, 44)], fill=(41, 211, 255, 255))
-    draw_pixel_text(sheet, 20, 16, "UEG // ANNIHILATION MOD E1-E2 UI GALLERY (11 MACHINES)", (230, 244, 255, 255))
+    draw_pixel_text(sheet, 20, 16, f"UEG // ANNIHILATION MOD E1-E2 LIVE UI GALLERY ({len(blueprints)} MACHINES)", (230, 244, 255, 255))
 
     for idx, bp in enumerate(blueprints):
         r = idx // cols
@@ -54,7 +55,7 @@ def build_contact_sheet(blueprints: List[Dict[str, Any]], out_path: Path) -> Pat
         oy = 56 + r * cell_h + 18
         w = int(bp["meta"].get("width", 210))
         h = int(bp["meta"].get("height", 184))
-        tex = render_machine_texture(bp, canvas_256=False)
+        tex = render_live_preview(bp)
         scaled = tex.resize((w * scale, h * scale), resample=Image.Resampling.NEAREST)
         sheet.paste(scaled, (ox, oy), scaled)
         title = f"{idx + 1:02d} {bp['meta']['id'].upper()} [{bp['meta']['era_badge']}]"
@@ -115,8 +116,11 @@ def build_all(blueprints_dir: Path, out_root: Path) -> Dict[str, Any]:
     bp_files = sorted(blueprints_dir.glob("*.json"))
     blueprints: List[Dict[str, Any]] = []
     exported: List[Dict[str, Any]] = []
+    lint_warnings = 0
     for f in bp_files:
         bp = json.loads(f.read_text(encoding="utf-8"))
+        issues = lint_blueprint(bp)
+        lint_warnings += len(issues)
         blueprints.append(bp)
         exported.append(export_single(bp, out_root))
 
@@ -125,6 +129,7 @@ def build_all(blueprints_dir: Path, out_root: Path) -> Dict[str, Any]:
 
     return {
         "count": len(exported),
+        "lint_issues": lint_warnings,
         "atlas": str(atlas_path),
         "contact_sheet": str(sheet_path),
         "runtime_java": [str(p) for p in runtime_files],

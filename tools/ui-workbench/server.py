@@ -10,15 +10,17 @@ import io
 import json
 import mimetypes
 import re
+import shutil
 import sys
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, List
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -29,15 +31,29 @@ from generator.java_codegen import (
     generate_machine_ui_spec_java,
     generate_machine_screen_java,
     generate_ueg_motion_java,
+    generate_ueg_machine_screen_java,
+    generate_ueg_primitives_java,
+    generate_ueg_theme_java,
 )
 from generator.build_all import build_all, export_single
-from generator.presets import write_all_presets
+from generator.presets import write_all_presets, create_from_archetype
+from generator.linter import lint_blueprint
 
 WEB_DIR = ROOT / "web"
 BLUEPRINTS_DIR = ROOT / "blueprints"
 OUTPUT_DIR = ROOT / "output"
 
 VALID_ID_RE = re.compile(r"^[a-z0-9_]{2,48}$")
+
+ARCHETYPES: List[Dict[str, str]] = [
+    {"id": "e1_single", "label": "E1 单路加工机 (1进1出 + 波形)", "theme": "e1_industrial"},
+    {"id": "e2_dual", "label": "E2 双路并行机 (2进2出 + 能量柱)", "theme": "e2_electric"},
+    {"id": "e2_alloy", "label": "E2 三路合金炉 (3进1出汇流 + 能量柱)", "theme": "e2_electric"},
+    {"id": "e2_generator", "label": "E2 燃料发电机 (燃料槽 + 波形 + 能量柱)", "theme": "e2_electric"},
+    {"id": "e2_steam", "label": "E2 蒸汽发电机 (流体槽 + 汽轮机 + 能量柱)", "theme": "e2_electric"},
+    {"id": "e2_aero", "label": "E2 无槽遥测发电机 (风力/气动波形)", "theme": "e2_electric"},
+    {"id": "blank", "label": "空白终端画布 (仅底框 + 玩家背包)", "theme": "e2_electric"},
+]
 
 
 def load_all_blueprints() -> list[Dict[str, Any]]:
@@ -49,14 +65,35 @@ def load_all_blueprints() -> list[Dict[str, Any]]:
             items.append(json.loads(p.read_text(encoding="utf-8")))
         except Exception as exc:
             print(f"[WARN] Failed to load {p.name}: {exc}")
-    # Order E1 before E2, then alphabetical
     items.sort(key=lambda b: (b.get("meta", {}).get("theme", "z"), b.get("meta", {}).get("serial", ""), b.get("meta", {}).get("id", "")))
     return items
 
 
+def _plan_mod_sync(include_machines: bool = True, include_textures: bool = True) -> List[Dict[str, str]]:
+    """计算从 output/ 同步到模组 src/ 的文件映射表（不触碰 Block/Screen 现有手写类）。"""
+    plan: List[Dict[str, str]] = []
+    out_tex_root = OUTPUT_DIR / "assets" / "annihilation" / "textures" / "gui"
+    src_tex_root = REPO_ROOT / "src" / "main" / "resources" / "assets" / "annihilation" / "textures" / "gui"
+
+    if include_textures and out_tex_root.exists():
+        for src_file in sorted(out_tex_root.rglob("*.png")):
+            rel = src_file.relative_to(out_tex_root)
+            plan.append({"src": str(src_file), "dst": str(src_tex_root / rel), "rel": f"textures/gui/{rel.as_posix()}"})
+
+    out_java_root = OUTPUT_DIR / "java" / "com" / "annihilation" / "client" / "ui"
+    src_java_root = REPO_ROOT / "src" / "main" / "java" / "com" / "annihilation" / "client" / "ui"
+
+    if out_java_root.exists():
+        for src_file in sorted(out_java_root.glob("*.java")):
+            plan.append({"src": str(src_file), "dst": str(src_java_root / src_file.name), "rel": f"client/ui/{src_file.name}"})
+        if include_machines and (out_java_root / "machines").exists():
+            for src_file in sorted((out_java_root / "machines").glob("*.java")):
+                plan.append({"src": str(src_file), "dst": str(src_java_root / "machines" / src_file.name), "rel": f"client/ui/machines/{src_file.name}"})
+    return plan
+
+
 class WorkbenchHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
-        # Keep terminal clean unless error
         if args and len(args) >= 2 and str(args[1]).startswith(("4", "5")):
             super().log_message(format, *args)
 
@@ -69,11 +106,20 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def _send_bytes(self, data: bytes, content_type: str, status: int = HTTPStatus.OK) -> None:
+    def _send_bytes(
+        self,
+        data: bytes,
+        content_type: str,
+        status: int = HTTPStatus.OK,
+        extra_headers: Dict[str, str] | None = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
@@ -92,8 +138,10 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 "boot_modes": BOOT_MODES,
                 "easing_curves": EASING_CURVES,
                 "default_motion": DEFAULT_MOTION,
+                "archetypes": ARCHETYPES,
                 "blueprints": load_all_blueprints(),
                 "output_dir": str(OUTPUT_DIR),
+                "repo_root": str(REPO_ROOT),
             })
             return
 
@@ -101,7 +149,6 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True})
             return
 
-        # Serve static files from web/
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
         file_path = (WEB_DIR / rel).resolve()
         if not str(file_path).startswith(str(WEB_DIR.resolve())) or not file_path.is_file():
@@ -129,6 +176,20 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 self._send_bytes(buf.getvalue(), "image/png")
                 return
 
+            if path == "/api/download-texture":
+                mid = str(body.get("meta", {}).get("id", "machine")).strip()
+                if not VALID_ID_RE.match(mid):
+                    mid = "machine"
+                img = render_machine_texture(body, canvas_256=True)
+                buf = io.BytesIO()
+                img.save(buf, format="PNG")
+                self._send_bytes(
+                    buf.getvalue(),
+                    "image/png",
+                    extra_headers={"Content-Disposition": f'attachment; filename="{mid}.png"'},
+                )
+                return
+
             if path == "/api/codegen":
                 mid = body.get("meta", {}).get("id", "custom_machine")
                 theme_id = body.get("meta", {}).get("theme", "e1_industrial")
@@ -137,7 +198,38 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     "spec_java": generate_machine_ui_spec_java(body),
                     "screen_java": generate_machine_screen_java(body),
                     "runtime_motion_java": generate_ueg_motion_java(),
+                    "runtime_screen_java": generate_ueg_machine_screen_java(),
+                    "runtime_primitives_java": generate_ueg_primitives_java(),
+                    "runtime_theme_java": generate_ueg_theme_java(),
+                    "lint": lint_blueprint(body),
                 })
+                return
+
+            if path == "/api/lint":
+                self._send_json({"issues": lint_blueprint(body)})
+                return
+
+            if path == "/api/create-from-archetype":
+                mid = str(body.get("id", "")).strip().lower()
+                if not VALID_ID_RE.match(mid):
+                    self._send_json({"error": "机器 ID 须为 2~48 位小写字母、数字或下划线"}, HTTPStatus.BAD_REQUEST)
+                    return
+                target = BLUEPRINTS_DIR / f"{mid}.json"
+                if target.exists():
+                    self._send_json({"error": f"机器蓝图 '{mid}' 已存在"}, HTTPStatus.CONFLICT)
+                    return
+                bp = create_from_archetype(
+                    archetype=str(body.get("archetype", "e1_single")),
+                    machine_id=mid,
+                    name_zh=str(body.get("name_zh", mid)).strip() or mid,
+                    code=str(body.get("code", "")).strip() or None,
+                    theme_id=str(body.get("theme", "")).strip() or None,
+                    width=int(body.get("width", 210)),
+                    height=int(body.get("height", 184)),
+                )
+                BLUEPRINTS_DIR.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps(bp, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                self._send_json({"ok": True, "blueprint": bp, "blueprints": load_all_blueprints()})
                 return
 
             if path == "/api/save":
@@ -148,7 +240,20 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 BLUEPRINTS_DIR.mkdir(parents=True, exist_ok=True)
                 target = BLUEPRINTS_DIR / f"{mid}.json"
                 target.write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                self._send_json({"ok": True, "path": str(target), "id": mid})
+                self._send_json({"ok": True, "path": str(target), "id": mid, "lint": lint_blueprint(body)})
+                return
+
+            if path == "/api/delete":
+                mid = str(body.get("id", "")).strip()
+                if not VALID_ID_RE.match(mid):
+                    self._send_json({"error": "无效的机器 ID"}, HTTPStatus.BAD_REQUEST)
+                    return
+                target = BLUEPRINTS_DIR / f"{mid}.json"
+                if not target.is_file():
+                    self._send_json({"error": f"蓝图 '{mid}' 不存在"}, HTTPStatus.NOT_FOUND)
+                    return
+                target.unlink()
+                self._send_json({"ok": True, "deleted": mid, "blueprints": load_all_blueprints()})
                 return
 
             if path == "/api/export-one":
@@ -156,7 +261,6 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 if not VALID_ID_RE.match(mid):
                     self._send_json({"error": "无效的机器 ID"}, HTTPStatus.BAD_REQUEST)
                     return
-                # Also persist blueprint
                 BLUEPRINTS_DIR.mkdir(parents=True, exist_ok=True)
                 (BLUEPRINTS_DIR / f"{mid}.json").write_text(
                     json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -168,6 +272,30 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if path == "/api/export-all":
                 summary = build_all(BLUEPRINTS_DIR, OUTPUT_DIR)
                 self._send_json({"ok": True, "summary": summary})
+                return
+
+            if path == "/api/sync-to-mod":
+                dry_run = bool(body.get("dry_run", True))
+                include_machines = bool(body.get("include_machines", True))
+                include_textures = bool(body.get("include_textures", True))
+                if not dry_run:
+                    # Ensure output/ is fresh before syncing
+                    build_all(BLUEPRINTS_DIR, OUTPUT_DIR)
+                plan = _plan_mod_sync(include_machines=include_machines, include_textures=include_textures)
+                copied = 0
+                if not dry_run:
+                    for item in plan:
+                        dst = Path(item["dst"])
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(item["src"], dst)
+                        copied += 1
+                self._send_json({
+                    "ok": True,
+                    "dry_run": dry_run,
+                    "count": len(plan),
+                    "copied": copied,
+                    "files": [item["rel"] for item in plan],
+                })
                 return
 
             if path == "/api/reset-presets":

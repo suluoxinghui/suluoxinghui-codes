@@ -58,6 +58,81 @@ window.UegMotionRuntime = (() => {
     ctx.fillRect(x1, y1 - len + 1, 1, len);
   }
 
+  // 3x5 极简工业等宽点阵字库（与 generator/texture_gen.py 完全一致）
+  const FONT_3X5 = {
+    A: ["010", "101", "111", "101", "101"],
+    B: ["110", "101", "110", "101", "110"],
+    C: ["011", "100", "100", "100", "011"],
+    D: ["110", "101", "101", "101", "110"],
+    E: ["111", "100", "110", "100", "111"],
+    F: ["111", "100", "110", "100", "100"],
+    G: ["011", "100", "101", "101", "011"],
+    H: ["101", "101", "111", "101", "101"],
+    I: ["111", "010", "010", "010", "111"],
+    J: ["001", "001", "001", "101", "010"],
+    K: ["101", "101", "110", "101", "101"],
+    L: ["100", "100", "100", "100", "111"],
+    M: ["101", "111", "111", "101", "101"],
+    N: ["110", "101", "101", "101", "101"],
+    O: ["010", "101", "101", "101", "010"],
+    P: ["110", "101", "110", "100", "100"],
+    Q: ["010", "101", "101", "111", "001"],
+    R: ["110", "101", "110", "101", "101"],
+    S: ["011", "100", "010", "001", "110"],
+    T: ["111", "010", "010", "010", "010"],
+    U: ["101", "101", "101", "101", "111"],
+    V: ["101", "101", "101", "101", "010"],
+    W: ["101", "101", "111", "111", "101"],
+    X: ["101", "101", "010", "101", "101"],
+    Y: ["101", "101", "010", "010", "010"],
+    Z: ["111", "001", "010", "100", "111"],
+    "0": ["111", "101", "101", "101", "111"],
+    "1": ["010", "110", "010", "010", "111"],
+    "2": ["110", "001", "010", "100", "111"],
+    "3": ["110", "001", "010", "001", "110"],
+    "4": ["101", "101", "111", "001", "001"],
+    "5": ["111", "100", "110", "001", "110"],
+    "6": ["011", "100", "111", "101", "111"],
+    "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"],
+    "9": ["111", "101", "111", "001", "110"],
+    "-": ["000", "000", "111", "000", "000"],
+    "/": ["001", "001", "010", "100", "100"],
+    ".": ["000", "000", "000", "000", "010"],
+    ":": ["000", "010", "000", "010", "000"],
+    "+": ["000", "010", "111", "010", "000"],
+    "=": ["000", "111", "000", "111", "000"],
+    "%": ["101", "001", "010", "100", "101"],
+    " ": ["000", "000", "000", "000", "000"],
+    "_": ["000", "000", "000", "000", "111"],
+  };
+
+  function drawPixelText(ctx, text, x, y, w, align, color) {
+    const str = String(text || "").toUpperCase();
+    if (!str.length) return;
+    const textW = str.length * 4 - 1;
+    let cx = x;
+    if (align === "center") {
+      cx = Math.round(x + (w - textW) / 2);
+    } else if (align === "right") {
+      cx = x + w - textW;
+    }
+    const baseY = y + 1;
+    ctx.fillStyle = color;
+    for (let idx = 0; idx < str.length; idx++) {
+      const glyph = FONT_3X5[str[idx]] || FONT_3X5[" "];
+      for (let r = 0; r < 5; r++) {
+        const row = glyph[r];
+        for (let c = 0; c < 3; c++) {
+          if (row[c] === "1") {
+            ctx.fillRect(cx + c, baseY + r, 1, 1);
+          }
+        }
+      }
+      cx += 4;
+    }
+  }
+
   function formatTelemetry(template, sim) {
     const energyNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
     const fluidMb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
@@ -190,16 +265,20 @@ window.UegMotionRuntime = (() => {
     } else if (style === "coil_wind") {
       const turns = Math.max(3, Math.floor((w - 8) / 4));
       const activeTurns = Math.round(turns * ratio);
+      const totalW = turns * 4 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < turns; i++) {
         ctx.fillStyle = i < activeTurns ? pal.accent_primary : pal.border_dim;
-        ctx.fillRect(x + 4 + i * 4, y + 3, 2, h - 7);
+        ctx.fillRect(startX + i * 4, y + 3, 2, h - 7);
       }
     } else if (style === "furnace_heat") {
       const bars = Math.max(4, Math.floor((w - 6) / 5));
       const lit = Math.round(bars * ratio);
+      const totalW = bars * 5 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < bars; i++) {
         ctx.fillStyle = i < lit ? (i > bars * 0.7 ? pal.energy_high : pal.accent_primary) : pal.border_dim;
-        ctx.fillRect(x + 3 + i * 5, y + 3, 3, h - 8);
+        ctx.fillRect(startX + i * 5, y + 3, 3, h - 8);
       }
     } else if (style === "alloy_merge") {
       ctx.fillStyle = pal.accent_primary;
@@ -212,8 +291,10 @@ window.UegMotionRuntime = (() => {
     } else {
       const count = Math.max(1, Math.floor((w - 6) / 6));
       const activeStep = Math.floor(nowMs / stepMs) % (count + 2);
+      const totalW = count * 6 - 2;
+      const startX = x + Math.max(3, Math.floor((w - totalW) / 2));
       for (let i = 0; i < count; i++) {
-        const cx = x + 3 + i * 6;
+        const cx = startX + i * 6;
         const filled = i / count < ratio;
         const pulse = ratio > 0.01 && i === activeStep;
         ctx.fillStyle = pulse ? pal.accent_secondary : filled ? pal.accent_primary : pal.border_dim;
@@ -275,7 +356,100 @@ window.UegMotionRuntime = (() => {
     ctx.fillRect(x + 9, y + 3, Math.max(2, w - 11), Math.max(2, h - 6));
   }
 
-  function renderFrame({ ctx, baseImage, blueprint, theme, sim, bootStartMs, nowMs, hoveredWidget, selectedId, showGrid, showBounds }) {
+  // 槽位物品模拟像素小图标（在工作台开启「模拟物品」时渲染，用于检查数字是否遮挡文字）
+  const MOCK_ITEMS = {
+    ore: { fill: "#7d8794", speck: "#e6a455", count: "27" },
+    fuel: { fill: "#282c34", speck: "#ff7a1a", count: "32" },
+    ingot: { fill: "#c9d4e0", speck: "#ffffff", count: "16" },
+    output: { fill: "#72d8ff", speck: "#e6faff", count: "64" },
+    catalyst: { fill: "#d93648", speck: "#ff8c9a", count: "8" },
+    fluid: { fill: "#4ac8f5", speck: "#dcf8ff", count: "4" },
+    input: { fill: "#9da9b8", speck: "#ffd166", count: "32" },
+  };
+
+  function drawMockItem(ctx, wg) {
+    const style = MOCK_ITEMS[wg.role] || MOCK_ITEMS.input;
+    const ix = wg.x + 3;
+    const iy = wg.y + 3;
+    ctx.fillStyle = style.fill;
+    ctx.fillRect(ix + 1, iy + 2, 10, 8);
+    ctx.fillRect(ix + 2, iy + 1, 8, 10);
+    ctx.fillStyle = style.speck;
+    ctx.fillRect(ix + 3, iy + 3, 2, 2);
+    ctx.fillRect(ix + 7, iy + 5, 2, 2);
+    // Stack count at bottom-right matching MC 16x16 slot layout
+    const cnt = style.count;
+    const tw = cnt.length * 4 - 1;
+    drawPixelText(ctx, cnt, wg.x + 17 - tw + 1, wg.y + 11, tw, "left", "#000000");
+    drawPixelText(ctx, cnt, wg.x + 17 - tw, wg.y + 10, tw, "left", "#ffffff");
+  }
+
+  function drawUegTooltipOverlay(ctx, wg, mousePx, mousePy, w, h, pal, sim) {
+    let lines = [];
+    if (wg.type === "energy_bar") {
+      const enNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
+      lines = [
+        "POWER CORE",
+        `${enNow}/${sim.energy_max || 30000} E`,
+        `RATE: ${Math.round(sim.power_rate || 0)} J/T`,
+      ];
+    } else if (wg.type === "fluid_tank") {
+      const mb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
+      lines = ["STEAM TANK", `${mb}/${sim.fluid_max || 8000} MB`];
+    } else if (wg.type === "progress") {
+      const pct = Math.round(getBoundRatio(wg.bind, sim) * 100);
+      lines = ["PROCESS", `${wg.style || "CHEVRON"} ${pct}%`];
+    } else if (wg.type === "status_beacon") {
+      lines = ["UEG STATUS", `STATE: ${String(sim.status || "active").toUpperCase()}`];
+    } else if (wg.type === "slot") {
+      lines = [
+        `SLOT #${wg.slot_index ?? 0} ${String(wg.role || "INPUT").toUpperCase()}`,
+        `MC (${wg.x + 1},${wg.y + 1})`,
+      ];
+    } else {
+      return;
+    }
+
+    const maxChars = Math.max(...lines.map((l) => l.length));
+    const boxW = maxChars * 4 + 10;
+    const boxH = lines.length * 7 + 6;
+    let bx = mousePx + 6;
+    let by = mousePy - boxH - 4;
+    if (bx + boxW > w - 2) bx = Math.max(2, mousePx - boxW - 6);
+    if (by < 2) by = Math.min(h - boxH - 2, mousePy + 8);
+
+    ctx.fillStyle = hexToRgba(pal.bg_outer, 0.94);
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.fillStyle = pal.accent_primary;
+    ctx.fillRect(bx, by, 2, boxH);
+    ctx.strokeStyle = pal.border_mid;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    drawCornerBrackets(ctx, bx, by, boxW, boxH, 3, pal.accent_secondary);
+
+    lines.forEach((line, i) => {
+      drawPixelText(ctx, line, bx + 5, by + 3 + i * 7, boxW - 8, "left", i === 0 ? pal.accent_secondary : pal.text_primary);
+    });
+  }
+
+  function renderFrame({
+    ctx,
+    baseImage,
+    blueprint,
+    theme,
+    sim,
+    bootStartMs,
+    nowMs,
+    hoveredWidget,
+    selectedId,
+    showGrid,
+    showBounds,
+    showMockItems,
+    showSlotCoords,
+    snapGuides,
+    mousePos,
+    resizableSelected,
+  }) {
     const w = blueprint.meta.width || 210;
     const h = blueprint.meta.height || 184;
     const pal = theme.palette;
@@ -287,21 +461,6 @@ window.UegMotionRuntime = (() => {
     const elapsed = Math.max(0, nowMs - bootStartMs);
     const booting = boot.mode !== "none" && (boot.duration_ms || 0) > 0 && elapsed < boot.duration_ms;
     const bootP = booting ? ease(boot.easing, elapsed / boot.duration_ms) : 1;
-
-    ctx.save();
-    if (booting) {
-      ctx.beginPath();
-      if (boot.mode === "scan_reveal") {
-        ctx.rect(0, 0, w, Math.max(4, Math.round(h * bootP)));
-      } else if (boot.mode === "center_expand") {
-        const half = Math.max(2, Math.round((h / 2) * bootP));
-        const mid = Math.floor(h / 2);
-        ctx.rect(0, mid - half, w, half * 2);
-      } else {
-        ctx.rect(0, 0, w, h);
-      }
-      ctx.clip();
-    }
 
     // 1. Python-generated exact base PNG
     if (baseImage) {
@@ -337,40 +496,77 @@ window.UegMotionRuntime = (() => {
               : wg.tone === "warn"
               ? pal.status_warn
               : pal.text_primary;
-          ctx.fillStyle = toneColor;
-          ctx.font = "bold 6px Consolas, monospace";
-          ctx.textBaseline = "top";
-          ctx.textAlign = wg.align === "center" ? "center" : wg.align === "right" ? "right" : "left";
-          const tx = wg.align === "center" ? wg.x + wg.w / 2 : wg.align === "right" ? wg.x + wg.w : wg.x;
-          ctx.fillText(text, tx, wg.y + 1);
-          ctx.textAlign = "left";
+          drawPixelText(ctx, text, wg.x, wg.y, wg.w, wg.align || "left", toneColor);
           break;
         }
+        case "slot":
+          if (showMockItems) {
+            drawMockItem(ctx, wg);
+          }
+          if (showSlotCoords) {
+            drawPixelText(ctx, `#${wg.slot_index ?? 0}`, wg.x + 1, wg.y + 1, 16, "left", "#ffd166");
+          }
+          break;
         default:
           break;
       }
     }
 
-    // 3. Ambient scanline
+    // 3. Ambient scanline (bounded vertically 22..h-8, horizontally 6..w-6)
     if (motion.ambient?.scanline_enabled) {
       const speed = Number(motion.ambient.scanline_speed_px_s ?? 22);
       const alpha = Number(motion.ambient.scanline_alpha ?? 0.13);
-      const scanY = Math.floor(((nowMs / 1000) * speed) % Math.max(1, h - 6));
+      const bandTop = 22;
+      const bandHeight = Math.max(1, h - 30);
+      const scanY = Math.floor(((nowMs / 1000) * speed) % bandHeight);
       ctx.fillStyle = hexToRgba(pal.accent_primary, alpha);
-      ctx.fillRect(4, 3 + scanY, w - 8, 1);
+      ctx.fillRect(6, bandTop + scanY, w - 12, 1);
     }
 
-    ctx.restore();
-
-    // 4. Boot scan beam / telemetry lock converging brackets
+    // 4. Holographic scan-shutter boot overlay (matches UegMachineScreen.java 1:1)
     if (booting) {
       if (boot.mode === "scan_reveal") {
         const beamY = Math.round(h * bootP);
+        const shutterTop = Math.max(2, Math.min(h - 2, beamY));
+        if (shutterTop < h - 2) {
+          ctx.fillStyle = hexToRgba(pal.bg_outer, 0.92);
+          ctx.fillRect(2, shutterTop, w - 4, h - 2 - shutterTop);
+        }
+        const glowTop = Math.max(2, beamY - 5);
+        if (beamY > glowTop) {
+          ctx.fillStyle = hexToRgba(pal.accent_primary, 0.25);
+          ctx.fillRect(4, glowTop, w - 8, beamY - glowTop);
+        }
+        const lineY = Math.max(2, beamY - 1);
+        const lineEnd = Math.min(h - 2, beamY + 1);
         ctx.fillStyle = pal.accent_secondary;
-        ctx.fillRect(4, Math.max(0, beamY - 1), w - 8, 2);
+        ctx.fillRect(4, lineY, w - 8, Math.max(1, lineEnd - lineY));
+      } else if (boot.mode === "center_expand") {
+        const midY = Math.floor(h / 2);
+        const halfH = Math.max(2, Math.round((h / 2) * bootP));
+        const topEdge = Math.max(2, midY - halfH);
+        const botEdge = Math.min(h - 2, midY + halfH);
+        const shutterCol = hexToRgba(pal.bg_outer, 0.92);
+        if (topEdge > 2) {
+          ctx.fillStyle = shutterCol;
+          ctx.fillRect(2, 2, w - 4, topEdge - 2);
+          ctx.fillStyle = pal.accent_secondary;
+          ctx.fillRect(4, topEdge, w - 8, 1);
+        }
+        if (botEdge < h - 2) {
+          ctx.fillStyle = shutterCol;
+          ctx.fillRect(2, botEdge, w - 4, h - 2 - botEdge);
+          ctx.fillStyle = pal.accent_secondary;
+          ctx.fillRect(4, Math.max(topEdge, botEdge - 1), w - 8, 1);
+        }
       } else if (boot.mode === "telemetry_lock") {
-        const pad = Math.round((1 - bootP) * 10);
-        drawCornerBrackets(ctx, pad, pad, w - pad * 2, h - pad * 2, 10, pal.accent_secondary);
+        const veilAlpha = Math.max(0, (1 - bootP) * 0.55);
+        if (veilAlpha > 0.01) {
+          ctx.fillStyle = hexToRgba(pal.bg_outer, veilAlpha);
+          ctx.fillRect(2, 2, w - 4, h - 4);
+        }
+        const pad = Math.round((1 - bootP) * 12);
+        drawCornerBrackets(ctx, -pad, -pad, w + pad * 2, h + pad * 2, 10, pal.accent_secondary);
       }
     } else if (boot.bracket_lock_flash && boot.mode !== "none") {
       const after = elapsed - (boot.duration_ms || 0);
@@ -387,11 +583,19 @@ window.UegMotionRuntime = (() => {
       ctx.fillRect(x, y, ww, hh);
     }
 
-    // 6. Editor overlays (grid, bounds, selected widget highlight)
+    // 6. Editor overlays (grid, snap guides, bounds, selected widget highlight & resize handle)
     if (showGrid) {
       ctx.fillStyle = "rgba(120, 195, 255, 0.08)";
       for (let gx = 0; gx < w; gx += 10) ctx.fillRect(gx, 0, 1, h);
       for (let gy = 0; gy < h; gy += 10) ctx.fillRect(0, gy, w, 1);
+    }
+
+    if (snapGuides && snapGuides.length) {
+      ctx.fillStyle = "rgba(255, 122, 26, 0.78)";
+      for (const g of snapGuides) {
+        if (g.axis === "x") ctx.fillRect(g.pos, 0, 1, h);
+        else ctx.fillRect(0, g.pos, w, 1);
+      }
     }
 
     if (showBounds) {
@@ -410,7 +614,16 @@ window.UegMotionRuntime = (() => {
       const sel = (blueprint.widgets || []).find((item) => item.id === selectedId);
       if (sel) {
         drawCornerBrackets(ctx, sel.x - 1, sel.y - 1, sel.w + 2, sel.h + 2, 4, "#FFB347");
+        if (resizableSelected) {
+          ctx.fillStyle = "#FFB347";
+          ctx.fillRect(sel.x + sel.w - 3, sel.y + sel.h - 3, 4, 4);
+        }
       }
+    }
+
+    // 7. Live UEG hover tooltip preview (matches UegPrimitives.drawUegTooltip in MC)
+    if (!booting && hoveredWidget && mousePos && motion.hover?.tooltip_accent_bar !== false) {
+      drawUegTooltipOverlay(ctx, hoveredWidget, mousePos.px, mousePos.py, w, h, pal, sim);
     }
   }
 

@@ -8,6 +8,8 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
 
+import java.util.List;
+
 /**
  * 自动生成自 tools/ui-workbench/blueprints/coil_former_mk1.json。
  * 线圈成型器 Mk.I (COILFRM-01) — 流浪地球风格 Screen 实现模板。
@@ -22,14 +24,30 @@ public class CoilFormerMk1UegScreen<T extends ScreenHandler> extends UegMachineS
         default float energyRatio() { return 0.0f; }
         default float fluidRatio() { return 0.0f; }
         default float burnRatio() { return 0.0f; }
+        default long energyNow() { return 0L; }
+        default long energyMax() { return 0L; }
+        default int fluidMb() { return 0; }
+        default int powerRate() { return 0; }
+        default int altitudeY() { return 64; }
         default UegMotion.MachineStatus status() {
-            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
+                    ? UegMotion.MachineStatus.ACTIVE
+                    : UegMotion.MachineStatus.IDLE;
         }
         default String format(String template) {
+            if (template == null) {
+                return "";
+            }
             return template
                     .replace("{progress_pct}", String.valueOf(Math.round(progress() * 100)))
+                    .replace("{progress_2_pct}", String.valueOf(Math.round(secondaryProgress() * 100)))
                     .replace("{energy_pct}", String.valueOf(Math.round(energyRatio() * 100)))
-                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)));
+                    .replace("{energy_now}", String.valueOf(energyNow()))
+                    .replace("{energy_max}", String.valueOf(energyMax()))
+                    .replace("{fluid_mb}", String.valueOf(fluidMb()))
+                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)))
+                    .replace("{power_rate}", String.valueOf(powerRate()))
+                    .replace("{altitude_y}", String.valueOf(altitudeY()));
         }
     }
 
@@ -57,5 +75,23 @@ public class CoilFormerMk1UegScreen<T extends ScreenHandler> extends UegMachineS
         UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("TENSION"), left + 148, top + 64, 44, "left", this.theme.textSecondary());
         UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("{power_rate} N"), left + 148, top + 73, 44, "left", this.theme.accentPrimary());
         UegPrimitives.drawStatusBeacon(context, left + 176, top + 7, 22, 9, data.status(), this.theme, this.motion);
+    }
+
+    @Override
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 54, top + 47, 46, 16)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("PROCESS // 工艺进度"),
+                    Text.literal(data.format("PROGRESS: {progress_pct}%"))
+            ));
+            return;
+        }
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 176, top + 7, 22, 9)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("UEG STATUS // 终端状态"),
+                    Text.literal("STATE: " + data.status().name())
+            ));
+            return;
+        }
     }
 }
