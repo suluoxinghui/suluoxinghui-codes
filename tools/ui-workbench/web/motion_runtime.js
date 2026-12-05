@@ -133,22 +133,37 @@ window.UegMotionRuntime = (() => {
     }
   }
 
+  function compactNum(val) {
+    const n = Math.round(Number(val) || 0);
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+    if (n >= 10_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+    return String(n);
+  }
+
   function formatTelemetry(template, sim) {
-    const energyNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
+    const energyMax = sim.energy_max || 30000;
+    const energyNow = Math.round((sim.energy || 0) * energyMax);
     const fluidMb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
     return String(template || "")
       .replace(/\{progress_pct\}/g, String(Math.round((sim.progress || 0) * 100)))
       .replace(/\{progress_2_pct\}/g, String(Math.round((sim.progress_2 || 0) * 100)))
       .replace(/\{energy_pct\}/g, String(Math.round((sim.energy || 0) * 100)))
-      .replace(/\{energy_now\}/g, String(energyNow))
-      .replace(/\{energy_max\}/g, String(sim.energy_max || 30000))
+      .replace(/\{energy_now\}/g, compactNum(energyNow))
+      .replace(/\{energy_max\}/g, compactNum(energyMax))
       .replace(/\{fluid_mb\}/g, String(fluidMb))
       .replace(/\{burn_pct\}/g, String(Math.round((sim.burn || 0) * 100)))
-      .replace(/\{power_rate\}/g, String(Math.round(sim.power_rate || 0)))
+      .replace(/\{power_rate\}/g, compactNum(sim.power_rate || 0))
       .replace(/\{altitude_y\}/g, String(Math.round(sim.altitude_y || 64)));
   }
 
   function getBoundRatio(bind, sim) {
+    if (typeof bind === "string" && bind.startsWith("lane_")) {
+      const idx = parseInt(bind.slice(5), 10) || 0;
+      if (idx === 0) return clamp01(sim.progress || 0);
+      if (idx === 1) return clamp01(sim.progress_2 || sim.progress || 0);
+      const stagger = [0, 0.25, 0.5, 0.72, 0.16, 0.42, 0.65];
+      return clamp01(((sim.progress || 0) + stagger[idx % stagger.length]) % 1);
+    }
     switch (bind) {
       case "progress_2":
         return clamp01(sim.progress_2 || 0);
@@ -228,11 +243,26 @@ window.UegMotionRuntime = (() => {
   function drawProgressIndicator(ctx, wg, ratio, pal, motion, nowMs) {
     const { x, y, w, h } = wg;
     const style = wg.style || "chevron_arrow";
-    const fillW = Math.round((w - 4) * ratio);
-    const midY = y + Math.floor(h / 2);
     const pulsePeriod = Math.max(100, motion.flow?.pulse_period_ms ?? 1100);
     const pulsePhase = (nowMs % pulsePeriod) / pulsePeriod;
     const stepMs = Math.max(40, motion.flow?.chevron_step_ms ?? 170);
+
+    if (style === "vertical_flow") {
+      const midX = x + Math.floor(w / 2);
+      const innerH = Math.max(1, h - 2);
+      const fillH = Math.round(innerH * ratio);
+      if (fillH > 0) {
+        ctx.fillStyle = pal.accent_primary;
+        ctx.fillRect(midX - 2, y + 1, 4, fillH);
+        const pulseY = y + 1 + Math.round(pulsePhase * Math.max(1, fillH - 1));
+        ctx.fillStyle = pal.accent_secondary;
+        ctx.fillRect(midX - 3, pulseY, 6, 1);
+      }
+      return;
+    }
+
+    const fillW = Math.round((w - 4) * ratio);
+    const midY = y + Math.floor(h / 2);
 
     if (fillW > 0) {
       ctx.fillStyle = pal.accent_primary;
@@ -305,27 +335,90 @@ window.UegMotionRuntime = (() => {
     }
   }
 
+  function sampleOscilloscope(col, cycle, mode) {
+    if (mode === "wind") {
+      const phase = (cycle % 17) * 0.9;
+      return (
+        Math.sin(col * 0.16 + phase) * 0.55 +
+        Math.sin(col * 0.37 - phase * 0.7) * 0.32 +
+        Math.cos(col * 0.08 + phase * 1.3) * 0.13
+      );
+    }
+    if (mode === "mechanical") {
+      const p = (((col + ((cycle * 2) % 16)) % 16) + 16) % 16;
+      const u = p / 16;
+      if (u < 0.25) return 0.82;
+      if (u < 0.42) return -0.38;
+      if (u < 0.55) return 0.18;
+      return 0;
+    }
+    const p = (((col + ((cycle * 3) % 22)) % 22) + 22) % 22;
+    const u = p / 22;
+    const gain = 0.86 + 0.14 * Math.sin(cycle * 1.7);
+    let raw = 0;
+    if (u < 0.26 || u > 0.7) raw = 0;
+    else if (u < 0.34) raw = -0.24 * Math.sin(((u - 0.26) / 0.08) * Math.PI);
+    else if (u < 0.45) raw = Math.sin(((u - 0.34) / 0.11) * Math.PI);
+    else if (u < 0.55) raw = -0.62 * Math.sin(((u - 0.45) / 0.1) * Math.PI);
+    else raw = 0.26 * Math.sin(((u - 0.55) / 0.15) * Math.PI);
+    return raw * gain;
+  }
+
   function drawWaveform(ctx, wg, ratio, pal, nowMs) {
     const { x, y, w, h } = wg;
+    const innerW = w - 4;
+    if (innerW <= 4) return;
     const midY = y + Math.floor(h / 2);
+    const minY = y + 2;
+    const maxY = y + h - 3;
     const maxAmp = Math.max(2, Math.floor(h / 2) - 3);
     const amp = Math.max(0.08, ratio) * maxAmp;
-    const t = nowMs / 160;
     const mode = wg.mode || "electric";
 
-    ctx.fillStyle = pal.accent_primary;
-    for (let dx = 2; dx < w - 2; dx++) {
-      let v;
-      if (mode === "wind") {
-        v = Math.sin(dx * 0.22 + t) * 0.65 + Math.sin(dx * 0.55 - t * 1.4) * 0.35;
-      } else if (mode === "mechanical") {
-        v = Math.sin(dx * 0.45 + t * 1.2) > 0 ? 0.75 : -0.75;
-      } else {
-        v = Math.sin(dx * 0.35 + t * 1.6) * Math.cos(dx * 0.12 - t * 0.5);
+    const sweepPeriodMs = 1500;
+    const cycle = Math.floor(nowMs / sweepPeriodMs);
+    const headDx = Math.max(0, Math.min(innerW - 1, Math.floor(((nowMs % sweepPeriodMs) / sweepPeriodMs) * innerW)));
+    const gapW = Math.max(3, Math.floor(innerW / 10));
+    const traceSpan = Math.max(1, innerW - gapW);
+
+    let hasPrev = false;
+    let prevY = midY;
+    let headY = midY;
+
+    for (let i = 0; i < innerW; i++) {
+      const age = (headDx - i + innerW) % innerW;
+      if (age >= traceSpan) {
+        hasPrev = false;
+        continue;
       }
-      const py = Math.max(y + 2, Math.min(y + h - 3, midY + Math.round(v * amp)));
-      ctx.fillRect(x + dx, py, 1, 1);
+      const colCycle = i <= headDx ? cycle : cycle - 1;
+      const sample = sampleOscilloscope(i, colCycle, mode);
+      const py = Math.max(minY, Math.min(maxY, midY - Math.round(sample * amp)));
+      if (i === headDx) headY = py;
+
+      const decay = 1 - age / traceSpan;
+      const alpha = 0.2 + 0.8 * decay * decay;
+      ctx.fillStyle = hexToRgba(pal.accent_primary, alpha);
+
+      const segTop = hasPrev && i !== headDx + 1 ? Math.min(prevY, py) : py;
+      const segBot = hasPrev && i !== headDx + 1 ? Math.max(prevY, py) : py;
+      ctx.fillRect(x + 2 + i, segTop, 1, segBot - segTop + 1);
+
+      prevY = py;
+      hasPrev = true;
     }
+
+    const hx = x + 2 + headDx;
+    ctx.fillStyle = hexToRgba(pal.accent_secondary, 0.16);
+    ctx.fillRect(hx, minY, 1, maxY - minY + 1);
+    const gx0 = Math.max(x + 2, hx - 1);
+    const gy0 = Math.max(minY, headY - 1);
+    const gx1 = Math.min(x + w - 2, hx + 2);
+    const gy1 = Math.min(maxY + 1, headY + 2);
+    ctx.fillStyle = hexToRgba(pal.accent_secondary, 0.55);
+    ctx.fillRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(hx, headY, 1, 1);
   }
 
   function drawStatusBeacon(ctx, wg, status, pal, motion, nowMs) {

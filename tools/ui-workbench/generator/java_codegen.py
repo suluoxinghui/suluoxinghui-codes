@@ -405,11 +405,22 @@ public final class UegPrimitives {
         }
     }
 
-    /** 差异化工业工艺进度指示器（7 种形态） */
+    /** 差异化工业工艺进度指示器（8 种形态，含多通道垂直流 vertical_flow） */
     public static void drawProgressIndicator(
             DrawContext ctx, int x, int y, int w, int h, float progress01, String style, UegTheme theme, UegMotion motion
     ) {
         float p = Math.max(0.0f, Math.min(1.0f, progress01));
+        if ("vertical_flow".equals(style)) {
+            int midX = x + w / 2;
+            int innerH = Math.max(1, h - 2);
+            int fillH = Math.round(innerH * p);
+            if (fillH > 0) {
+                ctx.fill(midX - 2, y + 1, midX + 2, y + 1 + fillH, theme.accentPrimary());
+                int pulseY = y + 1 + Math.round(motion.pulsePhase() * Math.max(1, fillH - 1));
+                ctx.fill(midX - 3, pulseY, midX + 3, Math.min(y + h - 1, pulseY + 1), theme.accentSecondary());
+            }
+            return;
+        }
         int fillW = Math.round((w - 4) * p);
         int midY = y + h / 2;
 
@@ -494,25 +505,98 @@ public final class UegPrimitives {
         }
     }
 
-    /** 实时工程示波器微波形 */
+    private static double sampleOscilloscope(int col, long cycle, String mode) {
+        if ("wind".equals(mode)) {
+            double phase = (cycle % 17L) * 0.9;
+            return Math.sin(col * 0.16 + phase) * 0.55
+                    + Math.sin(col * 0.37 - phase * 0.7) * 0.32
+                    + Math.cos(col * 0.08 + phase * 1.3) * 0.13;
+        }
+        if ("mechanical".equals(mode)) {
+            int p = Math.floorMod(col + (int) ((cycle * 2L) % 16L), 16);
+            double u = p / 16.0;
+            if (u < 0.25) return 0.82;
+            if (u < 0.42) return -0.38;
+            if (u < 0.55) return 0.18;
+            return 0.0;
+        }
+        // electric: 真实 CRT / ECG 触发式电力谐波脉冲（基线 + 尖峰 + 负过冲 + 阻尼回稳）
+        int p = Math.floorMod(col + (int) ((cycle * 3L) % 22L), 22);
+        double u = p / 22.0;
+        double gain = 0.86 + 0.14 * Math.sin(cycle * 1.7);
+        double raw;
+        if (u < 0.26 || u > 0.70) {
+            raw = 0.0;
+        } else if (u < 0.34) {
+            raw = -0.24 * Math.sin(((u - 0.26) / 0.08) * Math.PI);
+        } else if (u < 0.45) {
+            raw = Math.sin(((u - 0.34) / 0.11) * Math.PI);
+        } else if (u < 0.55) {
+            raw = -0.62 * Math.sin(((u - 0.45) / 0.10) * Math.PI);
+        } else {
+            raw = 0.26 * Math.sin(((u - 0.55) / 0.15) * Math.PI);
+        }
+        return raw * gain;
+    }
+
+    /** 真实 CRT 示波器扫描波形（左→右荧光束扫描 + 静止余辉衰减 + 连续连线，绝非整条平动的"蛇"） */
     public static void drawWaveform(
             DrawContext ctx, int x, int y, int w, int h, float amplitude01, String mode, UegTheme theme
     ) {
+        int innerW = w - 4;
+        if (innerW <= 4) {
+            return;
+        }
         int midY = y + h / 2;
+        int minY = y + 2;
+        int maxY = y + h - 3;
         int maxAmp = Math.max(2, (h / 2) - 3);
         float amp = Math.max(0.08f, Math.min(1.0f, amplitude01)) * maxAmp;
-        float t = Util.getMeasuringTimeMs() / 160.0f;
 
-        for (int dx = 2; dx < w - 2; dx++) {
-            double v = switch (mode) {
-                case "wind" -> Math.sin(dx * 0.22 + t) * 0.65 + Math.sin(dx * 0.55 - t * 1.4) * 0.35;
-                case "mechanical" -> Math.sin(dx * 0.45 + t * 1.2) > 0 ? 0.75 : -0.75;
-                default -> Math.sin(dx * 0.35 + t * 1.6) * Math.cos(dx * 0.12 - t * 0.5);
-            };
-            int py = midY + Math.round((float) (v * amp));
-            py = Math.max(y + 2, Math.min(y + h - 3, py));
-            ctx.fill(x + dx, py, x + dx + 1, py + 1, theme.accentPrimary());
+        long nowMs = Util.getMeasuringTimeMs();
+        long sweepPeriodMs = 1500L;
+        long cycle = nowMs / sweepPeriodMs;
+        int headDx = (int) (((nowMs % sweepPeriodMs) / (double) sweepPeriodMs) * innerW);
+        headDx = Math.max(0, Math.min(innerW - 1, headDx));
+        int gapW = Math.max(3, innerW / 10);
+        int traceSpan = Math.max(1, innerW - gapW);
+
+        boolean hasPrev = false;
+        int prevY = midY;
+        int headY = midY;
+
+        for (int i = 0; i < innerW; i++) {
+            int age = (headDx - i + innerW) % innerW;
+            if (age >= traceSpan) {
+                hasPrev = false;
+                continue;
+            }
+            long colCycle = (i <= headDx) ? cycle : (cycle - 1L);
+            double sample = sampleOscilloscope(i, colCycle, mode);
+            int py = Math.max(minY, Math.min(maxY, midY - Math.round((float) (sample * amp))));
+            if (i == headDx) {
+                headY = py;
+            }
+
+            float decay = 1.0f - (age / (float) traceSpan);
+            float alpha = 0.20f + 0.80f * decay * decay;
+            int col = UegTheme.withAlpha(theme.accentPrimary(), alpha);
+
+            int segTop = (hasPrev && i != headDx + 1) ? Math.min(prevY, py) : py;
+            int segBot = (hasPrev && i != headDx + 1) ? Math.max(prevY, py) : py;
+            ctx.fill(x + 2 + i, segTop, x + 3 + i, segBot + 1, col);
+
+            prevY = py;
+            hasPrev = true;
         }
+
+        // 扫描荧光束前缘（微弱竖光幕 + 亮青/琥珀光晕 + 1px 白热磷光点）
+        int hx = x + 2 + headDx;
+        ctx.fill(hx, minY, hx + 1, maxY + 1, UegTheme.withAlpha(theme.accentSecondary(), 0.16f));
+        ctx.fill(Math.max(x + 2, hx - 1), Math.max(minY, headY - 1),
+                Math.min(x + w - 2, hx + 2), Math.min(maxY + 1, headY + 2),
+                UegTheme.withAlpha(theme.accentSecondary(), 0.55f));
+        ctx.fill(hx, headY, hx + 1, headY + 1, 0xFFFFFFFF);
     }
 
     /** MOSS / UEG 状态心跳灯 */
@@ -648,6 +732,51 @@ import net.minecraft.util.Util;
  * - 子类只需覆写 renderUegWidgets() 即可接入所有动态仪表与工艺动画
  */
 public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledScreen<T> {
+
+    /** 统一 UEG 遥测数据源接口（所有机器 Screen 共享，支持单路、7 路并行、能量、流体与燃烧遥测） */
+    public interface TelemetrySource {
+        float progress();
+        default float secondaryProgress() { return 0.0f; }
+        default float laneProgress(int lane) {
+            if (lane == 0) return progress();
+            if (lane == 1) return secondaryProgress();
+            return 0.0f;
+        }
+        default float energyRatio() { return 0.0f; }
+        default float fluidRatio() { return 0.0f; }
+        default float burnRatio() { return 0.0f; }
+        default long energyNow() { return 0L; }
+        default long energyMax() { return 0L; }
+        default int fluidMb() { return 0; }
+        default int powerRate() { return 0; }
+        default int altitudeY() { return 64; }
+        default UegMotion.MachineStatus status() {
+            if (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0) {
+                return UegMotion.MachineStatus.ACTIVE;
+            }
+            for (int i = 2; i < 7; i++) {
+                if (laneProgress(i) > 0.0f) {
+                    return UegMotion.MachineStatus.ACTIVE;
+                }
+            }
+            return UegMotion.MachineStatus.IDLE;
+        }
+        default String format(String template) {
+            if (template == null) {
+                return "";
+            }
+            return template
+                    .replace("{progress_pct}", String.valueOf(Math.round(progress() * 100)))
+                    .replace("{progress_2_pct}", String.valueOf(Math.round(secondaryProgress() * 100)))
+                    .replace("{energy_pct}", String.valueOf(Math.round(energyRatio() * 100)))
+                    .replace("{energy_now}", String.valueOf(energyNow()))
+                    .replace("{energy_max}", String.valueOf(energyMax()))
+                    .replace("{fluid_mb}", String.valueOf(fluidMb()))
+                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)))
+                    .replace("{power_rate}", String.valueOf(powerRate()))
+                    .replace("{altitude_y}", String.valueOf(altitudeY()));
+        }
+    }
 
     protected final Identifier backgroundTexture;
     protected final UegTheme theme;
@@ -952,11 +1081,15 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
             )
         elif wt == "progress":
             style = str(wg.get("style", "chevron_arrow"))
-            expr = {
-                "progress_2": "data.secondaryProgress()",
-                "burn": "data.burnRatio()",
-                "fluid": "data.fluidRatio()",
-            }.get(bind, "data.progress()")
+            if bind.startswith("lane_"):
+                lane_num = int(bind.split("_", 1)[1])
+                expr = f"data.laneProgress({lane_num})"
+            else:
+                expr = {
+                    "progress_2": "data.secondaryProgress()",
+                    "burn": "data.burnRatio()",
+                    "fluid": "data.fluidRatio()",
+                }.get(bind, "data.progress()")
             render_stmts.append(
                 f'        UegPrimitives.drawProgressIndicator(context, left + {x}, top + {y}, {w}, {h}, {expr}, "{style}", this.theme, this.motion);'
             )
@@ -1028,13 +1161,19 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
                 f'        }}'
             )
         elif wt == "progress":
-            pct_token = "{progress_2_pct}" if bind == "progress_2" else ("{burn_pct}" if bind == "burn" else "{progress_pct}")
-            title_lbl = "CHANNEL B // 通道 B" if bind == "progress_2" else ("COMBUSTION // 燃烧进度" if bind == "burn" else "PROCESS // 工艺进度")
+            if bind.startswith("lane_"):
+                lane_num = int(bind.split("_", 1)[1])
+                title_lbl = f"LANE #{lane_num + 1} // 通道 {lane_num + 1}"
+                pct_line = f'Text.literal("PROGRESS: " + Math.round(data.laneProgress({lane_num}) * 100) + "%")'
+            else:
+                pct_token = "{progress_2_pct}" if bind == "progress_2" else ("{burn_pct}" if bind == "burn" else "{progress_pct}")
+                title_lbl = "CHANNEL B // 通道 B" if bind == "progress_2" else ("COMBUSTION // 燃烧进度" if bind == "burn" else "PROCESS // 工艺进度")
+                pct_line = f'Text.literal(data.format("PROGRESS: {pct_token}%"))'
             tooltip_stmts.append(
                 f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
                 f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
                 f'                    Text.literal("{title_lbl}"),\n'
-                f'                    Text.literal(data.format("PROGRESS: {pct_token}%"))\n'
+                f'                    {pct_line}\n'
                 f'            ));\n'
                 f'            return;\n'
                 f'        }}'
@@ -1083,42 +1222,12 @@ import java.util.List;
  */
 public class {pascal}UegScreen<T extends ScreenHandler> extends UegMachineScreen<T> {{
 
-    public interface TelemetrySource {{
-        float progress();
-        default float secondaryProgress() {{ return 0.0f; }}
-        default float energyRatio() {{ return 0.0f; }}
-        default float fluidRatio() {{ return 0.0f; }}
-        default float burnRatio() {{ return 0.0f; }}
-        default long energyNow() {{ return 0L; }}
-        default long energyMax() {{ return 0L; }}
-        default int fluidMb() {{ return 0; }}
-        default int powerRate() {{ return 0; }}
-        default int altitudeY() {{ return 64; }}
-        default UegMotion.MachineStatus status() {{
-            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
-                    ? UegMotion.MachineStatus.ACTIVE
-                    : UegMotion.MachineStatus.IDLE;
-        }}
-        default String format(String template) {{
-            if (template == null) {{
-                return "";
-            }}
-            return template
-                    .replace("{{progress_pct}}", String.valueOf(Math.round(progress() * 100)))
-                    .replace("{{progress_2_pct}}", String.valueOf(Math.round(secondaryProgress() * 100)))
-                    .replace("{{energy_pct}}", String.valueOf(Math.round(energyRatio() * 100)))
-                    .replace("{{energy_now}}", String.valueOf(energyNow()))
-                    .replace("{{energy_max}}", String.valueOf(energyMax()))
-                    .replace("{{fluid_mb}}", String.valueOf(fluidMb()))
-                    .replace("{{burn_pct}}", String.valueOf(Math.round(burnRatio() * 100)))
-                    .replace("{{power_rate}}", String.valueOf(powerRate()))
-                    .replace("{{altitude_y}}", String.valueOf(altitudeY()));
-        }}
+    public interface TelemetrySource extends UegMachineScreen.TelemetrySource {{
     }}
 
-    private final TelemetrySource data;
+    private final UegMachineScreen.TelemetrySource data;
 
-    public {pascal}UegScreen(T handler, PlayerInventory inventory, Text title, TelemetrySource data) {{
+    public {pascal}UegScreen(T handler, PlayerInventory inventory, Text title, UegMachineScreen.TelemetrySource data) {{
         super(
                 handler,
                 inventory,
