@@ -6,10 +6,12 @@ import com.annihilation.Block.data.SimpleMachineData;
 import com.annihilation.client.ui.UegMotion;
 import com.annihilation.client.ui.machines.AlloySmelterMk1UiSpec;
 import com.annihilation.client.ui.machines.CoilFormerMk1UiSpec;
+import com.annihilation.client.ui.machines.CoilFormerMk2UiSpec;
 import com.annihilation.client.ui.machines.CrusherMk1UiSpec;
 import com.annihilation.client.ui.machines.CrusherMk2UiSpec;
 import com.annihilation.client.ui.machines.ElectricFurnaceMk1UiSpec;
 import com.annihilation.client.ui.machines.GearCutterMk1UiSpec;
+import com.annihilation.client.ui.machines.GearCutterMk2UiSpec;
 import com.annihilation.client.ui.machines.PlatePressMk1UiSpec;
 import com.annihilation.client.ui.machines.PlatePressMk2UiSpec;
 import net.minecraft.entity.player.PlayerEntity;
@@ -115,12 +117,12 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
     private void addCrusherSlots(Inventory inventory, MachineKind kind) {
         if (kind == MachineKind.CRUSHER_MK1) {
             addSlot(new Slot(inventory, 0, CrusherMk1UiSpec.SLOT_IN_0_X, CrusherMk1UiSpec.SLOT_IN_0_Y));
-            addSlot(new Slot(inventory, 1, CrusherMk1UiSpec.SLOT_OUT_0_X, CrusherMk1UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, 1, CrusherMk1UiSpec.SLOT_OUT_0_X, CrusherMk1UiSpec.SLOT_OUT_0_Y));
         } else if (kind == MachineKind.CRUSHER_MK2) {
             addSlot(new Slot(inventory, CrusherMk2UiSpec.SLOT_IN_0_INDEX, CrusherMk2UiSpec.SLOT_IN_0_X, CrusherMk2UiSpec.SLOT_IN_0_Y));
             addSlot(new Slot(inventory, CrusherMk2UiSpec.SLOT_IN_1_INDEX, CrusherMk2UiSpec.SLOT_IN_1_X, CrusherMk2UiSpec.SLOT_IN_1_Y));
-            addSlot(new Slot(inventory, CrusherMk2UiSpec.SLOT_OUT_0_INDEX, CrusherMk2UiSpec.SLOT_OUT_0_X, CrusherMk2UiSpec.SLOT_OUT_0_Y));
-            addSlot(new Slot(inventory, CrusherMk2UiSpec.SLOT_OUT_1_INDEX, CrusherMk2UiSpec.SLOT_OUT_1_X, CrusherMk2UiSpec.SLOT_OUT_1_Y));
+            addSlot(outputSlot(inventory, CrusherMk2UiSpec.SLOT_OUT_0_INDEX, CrusherMk2UiSpec.SLOT_OUT_0_X, CrusherMk2UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, CrusherMk2UiSpec.SLOT_OUT_1_INDEX, CrusherMk2UiSpec.SLOT_OUT_1_X, CrusherMk2UiSpec.SLOT_OUT_1_Y));
         } else {
             addLaneMachineSlots(inventory, kind);
         }
@@ -129,12 +131,12 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
     private void addPlatePressSlots(Inventory inventory, MachineKind kind) {
         if (kind == MachineKind.PLATE_PRESS_MK1) {
             addSlot(new Slot(inventory, 0, PlatePressMk1UiSpec.SLOT_IN_0_X, PlatePressMk1UiSpec.SLOT_IN_0_Y));
-            addSlot(new Slot(inventory, 1, PlatePressMk1UiSpec.SLOT_OUT_0_X, PlatePressMk1UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, 1, PlatePressMk1UiSpec.SLOT_OUT_0_X, PlatePressMk1UiSpec.SLOT_OUT_0_Y));
         } else if (kind == MachineKind.PLATE_PRESS_MK2) {
             addSlot(new Slot(inventory, PlatePressMk2UiSpec.SLOT_IN_0_INDEX, PlatePressMk2UiSpec.SLOT_IN_0_X, PlatePressMk2UiSpec.SLOT_IN_0_Y));
             addSlot(new Slot(inventory, PlatePressMk2UiSpec.SLOT_IN_1_INDEX, PlatePressMk2UiSpec.SLOT_IN_1_X, PlatePressMk2UiSpec.SLOT_IN_1_Y));
-            addSlot(new Slot(inventory, PlatePressMk2UiSpec.SLOT_OUT_0_INDEX, PlatePressMk2UiSpec.SLOT_OUT_0_X, PlatePressMk2UiSpec.SLOT_OUT_0_Y));
-            addSlot(new Slot(inventory, PlatePressMk2UiSpec.SLOT_OUT_1_INDEX, PlatePressMk2UiSpec.SLOT_OUT_1_X, PlatePressMk2UiSpec.SLOT_OUT_1_Y));
+            addSlot(outputSlot(inventory, PlatePressMk2UiSpec.SLOT_OUT_0_INDEX, PlatePressMk2UiSpec.SLOT_OUT_0_X, PlatePressMk2UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, PlatePressMk2UiSpec.SLOT_OUT_1_INDEX, PlatePressMk2UiSpec.SLOT_OUT_1_X, PlatePressMk2UiSpec.SLOT_OUT_1_Y));
         } else {
             addLaneMachineSlots(inventory, kind);
         }
@@ -143,7 +145,12 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
     private void addGearCutterSlots(Inventory inventory, MachineKind kind) {
         if (kind == MachineKind.GEAR_CUTTER_MK1) {
             addSlot(new Slot(inventory, 0, GearCutterMk1UiSpec.SLOT_IN_0_X, GearCutterMk1UiSpec.SLOT_IN_0_Y));
-            addSlot(new Slot(inventory, 1, GearCutterMk1UiSpec.SLOT_OUT_0_X, GearCutterMk1UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, 1, GearCutterMk1UiSpec.SLOT_OUT_0_X, GearCutterMk1UiSpec.SLOT_OUT_0_Y));
+        } else if (kind == MachineKind.GEAR_CUTTER_MK2) {
+            addSlot(new Slot(inventory, GearCutterMk2UiSpec.SLOT_IN_0_INDEX, GearCutterMk2UiSpec.SLOT_IN_0_X, GearCutterMk2UiSpec.SLOT_IN_0_Y));
+            addSlot(new Slot(inventory, GearCutterMk2UiSpec.SLOT_IN_1_INDEX, GearCutterMk2UiSpec.SLOT_IN_1_X, GearCutterMk2UiSpec.SLOT_IN_1_Y));
+            addSlot(outputSlot(inventory, GearCutterMk2UiSpec.SLOT_OUT_0_INDEX, GearCutterMk2UiSpec.SLOT_OUT_0_X, GearCutterMk2UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, GearCutterMk2UiSpec.SLOT_OUT_1_INDEX, GearCutterMk2UiSpec.SLOT_OUT_1_X, GearCutterMk2UiSpec.SLOT_OUT_1_Y));
         } else {
             addLaneMachineSlots(inventory, kind);
         }
@@ -152,7 +159,12 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
     private void addCoilFormerSlots(Inventory inventory, MachineKind kind) {
         if (kind == MachineKind.COIL_FORMER_MK1) {
             addSlot(new Slot(inventory, 0, CoilFormerMk1UiSpec.SLOT_IN_0_X, CoilFormerMk1UiSpec.SLOT_IN_0_Y));
-            addSlot(new Slot(inventory, 1, CoilFormerMk1UiSpec.SLOT_OUT_0_X, CoilFormerMk1UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, 1, CoilFormerMk1UiSpec.SLOT_OUT_0_X, CoilFormerMk1UiSpec.SLOT_OUT_0_Y));
+        } else if (kind == MachineKind.COIL_FORMER_MK2) {
+            addSlot(new Slot(inventory, CoilFormerMk2UiSpec.SLOT_IN_0_INDEX, CoilFormerMk2UiSpec.SLOT_IN_0_X, CoilFormerMk2UiSpec.SLOT_IN_0_Y));
+            addSlot(new Slot(inventory, CoilFormerMk2UiSpec.SLOT_IN_1_INDEX, CoilFormerMk2UiSpec.SLOT_IN_1_X, CoilFormerMk2UiSpec.SLOT_IN_1_Y));
+            addSlot(outputSlot(inventory, CoilFormerMk2UiSpec.SLOT_OUT_0_INDEX, CoilFormerMk2UiSpec.SLOT_OUT_0_X, CoilFormerMk2UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, CoilFormerMk2UiSpec.SLOT_OUT_1_INDEX, CoilFormerMk2UiSpec.SLOT_OUT_1_X, CoilFormerMk2UiSpec.SLOT_OUT_1_Y));
         } else {
             addLaneMachineSlots(inventory, kind);
         }
@@ -160,7 +172,7 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
 
     private void addElectricFurnaceSlots(Inventory inventory, MachineKind kind) {
         addSlot(new Slot(inventory, 0, ElectricFurnaceMk1UiSpec.SLOT_IN_0_X, ElectricFurnaceMk1UiSpec.SLOT_IN_0_Y));
-        addSlot(new Slot(inventory, 1, ElectricFurnaceMk1UiSpec.SLOT_OUT_0_X, ElectricFurnaceMk1UiSpec.SLOT_OUT_0_Y));
+        addSlot(outputSlot(inventory, 1, ElectricFurnaceMk1UiSpec.SLOT_OUT_0_X, ElectricFurnaceMk1UiSpec.SLOT_OUT_0_Y));
     }
 
     private void addAlloySmelterSlots(Inventory inventory, MachineKind kind) {
@@ -168,7 +180,7 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
             addSlot(new Slot(inventory, AlloySmelterMk1UiSpec.SLOT_IN_0_INDEX, AlloySmelterMk1UiSpec.SLOT_IN_0_X, AlloySmelterMk1UiSpec.SLOT_IN_0_Y));
             addSlot(new Slot(inventory, AlloySmelterMk1UiSpec.SLOT_IN_1_INDEX, AlloySmelterMk1UiSpec.SLOT_IN_1_X, AlloySmelterMk1UiSpec.SLOT_IN_1_Y));
             addSlot(new Slot(inventory, AlloySmelterMk1UiSpec.SLOT_IN_2_INDEX, AlloySmelterMk1UiSpec.SLOT_IN_2_X, AlloySmelterMk1UiSpec.SLOT_IN_2_Y));
-            addSlot(new Slot(inventory, AlloySmelterMk1UiSpec.SLOT_OUT_0_INDEX, AlloySmelterMk1UiSpec.SLOT_OUT_0_X, AlloySmelterMk1UiSpec.SLOT_OUT_0_Y));
+            addSlot(outputSlot(inventory, AlloySmelterMk1UiSpec.SLOT_OUT_0_INDEX, AlloySmelterMk1UiSpec.SLOT_OUT_0_X, AlloySmelterMk1UiSpec.SLOT_OUT_0_Y));
         } else {
             addAlloySmelterLargeSlots(inventory, kind);
         }
@@ -179,15 +191,24 @@ public class SimpleMachineScreenHandler extends ScreenHandler {
         for (int i = 0; i < inputs.size(); i++) {
             addSlot(new Slot(inventory, inputs.get(i), 22 + i * 22, 30));
         }
-        addSlot(new Slot(inventory, kind.outputSlots().get(0), 150, 30));
+        addSlot(outputSlot(inventory, kind.outputSlots().get(0), 150, 30));
     }
 
     private void addLaneMachineSlots(Inventory inventory, MachineKind kind) {
         for (int lane = 0; lane < kind.inputGroups().size(); lane++) {
             int y = 28 + lane * 20;
             addSlot(new Slot(inventory, kind.inputGroups().get(lane).get(0), 22, y));
-            addSlot(new Slot(inventory, kind.outputSlots().get(lane), 130, y));
+            addSlot(outputSlot(inventory, kind.outputSlots().get(lane), 130, y));
         }
+    }
+
+    private Slot outputSlot(Inventory inventory, int index, int x, int y) {
+        return new Slot(inventory, index, x, y) {
+            @Override
+            public boolean canInsert(ItemStack stack) {
+                return false;
+            }
+        };
     }
 
     public MachineKind kind() {

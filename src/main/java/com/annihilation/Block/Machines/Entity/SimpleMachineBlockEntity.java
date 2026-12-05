@@ -99,6 +99,12 @@ public class SimpleMachineBlockEntity extends BlockEntity
         }
         energy += inserted;
         markDirty();
+        transaction.addCloseCallback((ctx, result) -> {
+            if (!result.wasCommitted()) {
+                energy -= inserted;
+                markDirty();
+            }
+        });
         return inserted;
     }
 

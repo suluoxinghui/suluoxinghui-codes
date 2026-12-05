@@ -27,7 +27,7 @@ public enum MachineKind {
     GEAR_CUTTER_MK2("gear_cutter_mk2", 4, 600, 100_000, List.of(List.of(0), List.of(1)), List.of(2, 3)),
     GEAR_CUTTER_MK3("gear_cutter_mk3", 6, 6000, 1_000_000, List.of(List.of(0), List.of(1), List.of(2)), List.of(3, 4, 5)),
     GEAR_CUTTER_MK4("gear_cutter_mk4", 10, 60000, 10_000_000, List.of(List.of(0), List.of(1), List.of(2), List.of(3), List.of(4)), List.of(5, 6, 7, 8, 9)),
-    GEAR_CUTTER_MK5("gear_cutter_mk5", 14, 600000, 100_000_000, List.of(List.of(0)), List.of(1)),
+    GEAR_CUTTER_MK5("gear_cutter_mk5", 14, 600000, 100_000_000, List.of(List.of(0), List.of(1), List.of(2), List.of(3), List.of(4), List.of(5), List.of(6)), List.of(7,8,9,10,11,12,13)),
     PLATE_PRESS_MK1("plate_press_mk1", 2, 90, 10_000, List.of(List.of(0)), List.of(1)),
     PLATE_PRESS_MK2("plate_press_mk2", 4, 900, 100_000, List.of(List.of(0), List.of(1)), List.of(2, 3)),
     PLATE_PRESS_MK3("plate_press_mk3", 6, 9000, 1_000_000, List.of(List.of(0), List.of(1), List.of(2)), List.of(3, 4, 5)),
