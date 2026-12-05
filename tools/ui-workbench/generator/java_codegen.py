@@ -831,7 +831,7 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
 
         if (!booting) {
             drawMouseoverTooltip(context, mouseX, mouseY);
-            if (this.focusedSlot == null) {
+            if (this.focusedSlot == null && this.handler.getCursorStack().isEmpty()) {
                 renderUegTooltips(context, this.x, this.y, mouseX, mouseY);
             }
         }
@@ -970,6 +970,16 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
             render_stmts.append(
                 f'        UegPrimitives.drawWaveform(context, left + {x}, top + {y}, {w}, {h}, {expr}, "{mode}", this.theme);'
             )
+        elif wt == "waveform" and str(wg.get("mode", "")) == "wind":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("AERO TURBINE // 风力气动波形"),\n'
+                f'                    Text.literal(data.format("ALTITUDE Y={{altitude_y}} · +{{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
         elif wt == "status_beacon":
             render_stmts.append(
                 f'        UegPrimitives.drawStatusBeacon(context, left + {x}, top + {y}, {w}, {h}, data.status(), this.theme, this.motion);'
@@ -1029,6 +1039,16 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
                 f'            return;\n'
                 f'        }}'
             )
+        elif wt == "waveform" and str(wg.get("mode", "")) == "wind":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("AERO TURBINE // 风力气动波形"),\n'
+                f'                    Text.literal(data.format("ALTITUDE Y={{altitude_y}} · +{{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
         elif wt == "status_beacon":
             tooltip_stmts.append(
                 f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
@@ -1075,7 +1095,9 @@ public class {pascal}UegScreen<T extends ScreenHandler> extends UegMachineScreen
         default int powerRate() {{ return 0; }}
         default int altitudeY() {{ return 64; }}
         default UegMotion.MachineStatus status() {{
-            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
+                    ? UegMotion.MachineStatus.ACTIVE
+                    : UegMotion.MachineStatus.IDLE;
         }}
         default String format(String template) {{
             if (template == null) {{

@@ -201,7 +201,7 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
 
         if (!booting) {
             drawMouseoverTooltip(context, mouseX, mouseY);
-            if (this.focusedSlot == null) {
+            if (this.focusedSlot == null && this.handler.getCursorStack().isEmpty()) {
                 renderUegTooltips(context, this.x, this.y, mouseX, mouseY);
             }
         }

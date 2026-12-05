@@ -772,6 +772,19 @@
     document.querySelectorAll(".modal-close").forEach((btn) => {
       btn.onclick = () => closeModal(btn.dataset.close);
     });
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) closeModal(backdrop.id);
+      });
+    });
+    ["new_id", "new_name_zh", "new_code"].forEach((fid) => {
+      document.getElementById(fid).addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          document.getElementById("btnConfirmNewMachine").click();
+        }
+      });
+    });
 
     // New machine confirm
     document.getElementById("btnConfirmNewMachine").onclick = async () => {
@@ -928,8 +941,24 @@
     };
 
     document.getElementById("btnCopyCode").onclick = async () => {
-      await navigator.clipboard.writeText(els.codePreview.textContent || "");
-      toast("代码已复制到剪贴板");
+      const text = els.codePreview.textContent || "";
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        toast("代码已复制到剪贴板");
+      } catch (err) {
+        toast(`复制失败: ${err.message}`, true);
+      }
     };
 
     document.querySelectorAll("#widgetPalette .pal-btn").forEach((btn) => {
@@ -1165,6 +1194,13 @@
         state.drag = null;
         state.snapGuides = [];
         scheduleRefreshTextureAndCode(true);
+      }
+    });
+
+    window.addEventListener("beforeunload", (e) => {
+      if (state.dirtyIds.size > 0) {
+        e.preventDefault();
+        e.returnValue = "";
       }
     });
 

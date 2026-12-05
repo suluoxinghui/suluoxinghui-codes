@@ -30,7 +30,9 @@ public class WindGeneratorUegScreen<T extends ScreenHandler> extends UegMachineS
         default int powerRate() { return 0; }
         default int altitudeY() { return 64; }
         default UegMotion.MachineStatus status() {
-            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
+                    ? UegMotion.MachineStatus.ACTIVE
+                    : UegMotion.MachineStatus.IDLE;
         }
         default String format(String template) {
             if (template == null) {
@@ -80,6 +82,13 @@ public class WindGeneratorUegScreen<T extends ScreenHandler> extends UegMachineS
 
     @Override
     protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 20, top + 38, 84, 28)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("AERO TURBINE // 风力气动波形"),
+                    Text.literal(data.format("ALTITUDE Y={altitude_y} · +{power_rate} J/t"))
+            ));
+            return;
+        }
         if (UegPrimitives.isInside(mouseX, mouseY, left + 20, top + 70, 84, 12)) {
             UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
                     Text.literal("PROCESS // 工艺进度"),

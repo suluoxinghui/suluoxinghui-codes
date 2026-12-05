@@ -74,6 +74,7 @@ class TextureAndJavaCodegenTests(unittest.TestCase):
         self.assertIn("drawUegTooltip", runtime_sources["UegPrimitives.java"])
         self.assertIn("drawSlotBrackets", runtime_sources["UegPrimitives.java"])
         self.assertIn("renderUegTooltips", runtime_sources["UegMachineScreen.java"])
+        self.assertIn("getCursorStack().isEmpty()", runtime_sources["UegMachineScreen.java"])
         self.assertIn("renderBootOverlay", runtime_sources["UegMachineScreen.java"])
 
         for bp in build_all_presets():
@@ -84,6 +85,9 @@ class TextureAndJavaCodegenTests(unittest.TestCase):
             for token in ("{progress_pct}", "{progress_2_pct}", "{energy_pct}", "{energy_now}", "{energy_max}", "{fluid_mb}", "{burn_pct}", "{power_rate}", "{altitude_y}"):
                 self.assertIn(token, screen)
             self.assertIn("renderUegTooltips", screen)
+            self.assertIn("burnRatio() > 0.0f || powerRate() > 0", screen)
+            if bp["meta"]["id"] == "wind_generator":
+                self.assertIn("AERO TURBINE", screen)
 
 
 class WorkbenchHttpApiTests(unittest.TestCase):

@@ -30,7 +30,9 @@ public class AlloySmelterMk1UegScreen<T extends ScreenHandler> extends UegMachin
         default int powerRate() { return 0; }
         default int altitudeY() { return 64; }
         default UegMotion.MachineStatus status() {
-            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+            return (progress() > 0.0f || secondaryProgress() > 0.0f || burnRatio() > 0.0f || powerRate() > 0)
+                    ? UegMotion.MachineStatus.ACTIVE
+                    : UegMotion.MachineStatus.IDLE;
         }
         default String format(String template) {
             if (template == null) {
