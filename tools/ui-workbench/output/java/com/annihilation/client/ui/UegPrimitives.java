@@ -2,7 +2,10 @@ package com.annihilation.client.ui;
 
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.Util;
+
+import java.util.List;
 
 /**
  * 流浪地球 / UEG 硬科幻工业 UI 绘制原语（Minecraft 1.21.1 Fabric DrawContext）。
@@ -254,5 +257,60 @@ public final class UegPrimitives {
         ctx.getMatrices().scale(scale, scale, 1.0f);
         ctx.drawText(tr, text, 0, 0, color, false);
         ctx.getMatrices().pop();
+    }
+
+    /** 鼠标命中区域检测（供能量柱、流体槽、进度器悬停提示卡片使用） */
+    public static boolean isInside(int mouseX, int mouseY, int x, int y, int w, int h) {
+        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    /** 流浪地球 / UEG 风格悬停遥测数据卡片（自动防越界翻转，位于 z = 400f） */
+    public static void drawUegTooltip(
+            DrawContext ctx, TextRenderer tr, int mouseX, int mouseY,
+            int screenW, int screenH, UegTheme theme, List<Text> lines
+    ) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        int maxTextW = 0;
+        for (Text line : lines) {
+            maxTextW = Math.max(maxTextW, tr.getWidth(line));
+        }
+        int padX = 7;
+        int padY = 5;
+        int lineH = 10;
+        int boxW = maxTextW + padX * 2 + 3;
+        int boxH = lines.size() * lineH + padY * 2 - 2;
+
+        int bx = mouseX + 10;
+        int by = mouseY - 12;
+        if (bx + boxW > screenW - 4) {
+            bx = Math.max(4, mouseX - boxW - 10);
+        }
+        if (by + boxH > screenH - 4) {
+            by = Math.max(4, screenH - boxH - 4);
+        }
+        if (by < 4) {
+            by = 4;
+        }
+
+        ctx.getMatrices().push();
+        try {
+            ctx.getMatrices().translate(0.0f, 0.0f, 400.0f);
+            // 深钢半透明底板 + 边框 + 左侧主色竖条
+            ctx.fill(bx, by, bx + boxW, by + boxH, UegTheme.withAlpha(theme.bgOuter(), 0.94f));
+            ctx.fill(bx, by, bx + 2, by + boxH, theme.accentPrimary());
+            ctx.fill(bx, by, bx + boxW, by + 1, theme.borderMid());
+            ctx.fill(bx, by + boxH - 1, bx + boxW, by + boxH, theme.borderMid());
+            ctx.fill(bx + boxW - 1, by, bx + boxW, by + boxH, theme.borderMid());
+            drawCornerBrackets(ctx, bx, by, boxW, boxH, 3, theme.accentSecondary());
+
+            for (int i = 0; i < lines.size(); i++) {
+                int col = (i == 0) ? theme.accentSecondary() : theme.textPrimary();
+                ctx.drawText(tr, lines.get(i), bx + padX + 2, by + padY + i * lineH, col, false);
+            }
+        } finally {
+            ctx.getMatrices().pop();
+        }
     }
 }

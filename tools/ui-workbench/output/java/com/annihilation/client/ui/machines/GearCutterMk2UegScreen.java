@@ -1,0 +1,111 @@
+package com.annihilation.client.ui.machines;
+
+import com.annihilation.client.ui.UegMachineScreen;
+import com.annihilation.client.ui.UegMotion;
+import com.annihilation.client.ui.UegPrimitives;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.text.Text;
+
+import java.util.List;
+
+/**
+ * 自动生成自 tools/ui-workbench/blueprints/gear_cutter_mk2.json。
+ * 齿轮加工机 Mk.II (GEARCUT-02) — 流浪地球风格 Screen 实现模板。
+ *
+ * 接入方式：让目标 ScreenHandler 实现 TelemetrySource，或构造时传入 lambda 适配器。
+ */
+public class GearCutterMk2UegScreen<T extends ScreenHandler> extends UegMachineScreen<T> {
+
+    public interface TelemetrySource {
+        float progress();
+        default float secondaryProgress() { return 0.0f; }
+        default float energyRatio() { return 0.0f; }
+        default float fluidRatio() { return 0.0f; }
+        default float burnRatio() { return 0.0f; }
+        default long energyNow() { return 0L; }
+        default long energyMax() { return 0L; }
+        default int fluidMb() { return 0; }
+        default int powerRate() { return 0; }
+        default int altitudeY() { return 64; }
+        default UegMotion.MachineStatus status() {
+            return progress() > 0.0f ? UegMotion.MachineStatus.ACTIVE : UegMotion.MachineStatus.IDLE;
+        }
+        default String format(String template) {
+            if (template == null) {
+                return "";
+            }
+            return template
+                    .replace("{progress_pct}", String.valueOf(Math.round(progress() * 100)))
+                    .replace("{progress_2_pct}", String.valueOf(Math.round(secondaryProgress() * 100)))
+                    .replace("{energy_pct}", String.valueOf(Math.round(energyRatio() * 100)))
+                    .replace("{energy_now}", String.valueOf(energyNow()))
+                    .replace("{energy_max}", String.valueOf(energyMax()))
+                    .replace("{fluid_mb}", String.valueOf(fluidMb()))
+                    .replace("{burn_pct}", String.valueOf(Math.round(burnRatio() * 100)))
+                    .replace("{power_rate}", String.valueOf(powerRate()))
+                    .replace("{altitude_y}", String.valueOf(altitudeY()));
+        }
+    }
+
+    private final TelemetrySource data;
+
+    public GearCutterMk2UegScreen(T handler, PlayerInventory inventory, Text title, TelemetrySource data) {
+        super(
+                handler,
+                inventory,
+                title,
+                GearCutterMk2UiSpec.TEXTURE,
+                GearCutterMk2UiSpec.WIDTH,
+                GearCutterMk2UiSpec.HEIGHT,
+                GearCutterMk2UiSpec.THEME,
+                GearCutterMk2UiSpec.MOTION
+        );
+        this.data = data;
+    }
+
+    @Override
+    protected void renderUegWidgets(DrawContext context, int left, int top, int mouseX, int mouseY, float delta) {
+        UegPrimitives.drawProgressIndicator(context, left + 58, top + 39, 56, 14, data.progress(), "gear_mesh", this.theme, this.motion);
+        UegPrimitives.drawProgressIndicator(context, left + 58, top + 63, 56, 14, data.secondaryProgress(), "gear_mesh", this.theme, this.motion);
+        UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("A"), left + 18, top + 44, 10, "left", this.theme.accentPrimary());
+        UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("B"), left + 18, top + 68, 10, "left", this.theme.accentPrimary());
+        UegPrimitives.drawSegmentedEnergyBar(context, left + 171, top + 38, 14, 38, data.energyRatio(), this.theme, this.motion);
+        UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("{energy_pct}%"), left + 165, top + 79, 30, "center", this.theme.accentPrimary());
+        UegPrimitives.drawStatusBeacon(context, left + 176, top + 7, 22, 9, data.status(), this.theme, this.motion);
+    }
+
+    @Override
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 58, top + 39, 56, 14)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("PROCESS // 工艺进度"),
+                    Text.literal(data.format("PROGRESS: {progress_pct}%"))
+            ));
+            return;
+        }
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 58, top + 63, 56, 14)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("CHANNEL B // 通道 B"),
+                    Text.literal(data.format("PROGRESS: {progress_2_pct}%"))
+            ));
+            return;
+        }
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 171, top + 38, 14, 38)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("POWER CORE // 储能监控"),
+                    Text.literal(data.format("{energy_now} / {energy_max} E ({energy_pct}%)")),
+                    Text.literal(data.format("RATE: {power_rate} J/t"))
+            ));
+            return;
+        }
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 176, top + 7, 22, 9)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("UEG STATUS // 终端状态"),
+                    Text.literal("STATE: " + data.status().name())
+            ));
+            return;
+        }
+    }
+}

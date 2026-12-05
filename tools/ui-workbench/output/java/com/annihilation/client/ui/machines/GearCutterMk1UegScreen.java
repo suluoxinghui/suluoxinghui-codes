@@ -8,6 +8,8 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
 
+import java.util.List;
+
 /**
  * 自动生成自 tools/ui-workbench/blueprints/gear_cutter_mk1.json。
  * 齿轮加工机 Mk.I (GEARCUT-01) — 流浪地球风格 Screen 实现模板。
@@ -71,5 +73,23 @@ public class GearCutterMk1UegScreen<T extends ScreenHandler> extends UegMachineS
         UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("RPM"), left + 148, top + 64, 44, "left", this.theme.textSecondary());
         UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("{power_rate} HZ"), left + 148, top + 73, 44, "left", this.theme.accentPrimary());
         UegPrimitives.drawStatusBeacon(context, left + 176, top + 7, 22, 9, data.status(), this.theme, this.motion);
+    }
+
+    @Override
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 54, top + 47, 46, 16)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("PROCESS // 工艺进度"),
+                    Text.literal(data.format("PROGRESS: {progress_pct}%"))
+            ));
+            return;
+        }
+        if (UegPrimitives.isInside(mouseX, mouseY, left + 176, top + 7, 22, 9)) {
+            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(
+                    Text.literal("UEG STATUS // 终端状态"),
+                    Text.literal("STATE: " + data.status().name())
+            ));
+            return;
+        }
     }
 }

@@ -57,6 +57,7 @@ FONT_3X5: Dict[str, List[str]] = {
     ".": ["000", "000", "000", "000", "010"],
     ":": ["000", "010", "000", "010", "000"],
     "+": ["000", "010", "111", "010", "000"],
+    "=": ["000", "111", "000", "111", "000"],
     "%": ["101", "001", "010", "100", "101"],
     " ": ["000", "000", "000", "000", "000"],
     "_": ["000", "000", "000", "000", "111"],
@@ -632,12 +633,179 @@ def generate_shared_atlas() -> Image.Image:
     return img
 
 
+def _format_sim_telemetry(template: str, sim: Dict[str, Any]) -> str:
+    energy_max = int(sim.get("energy_max", 30000))
+    energy_now = round(float(sim.get("energy", 0.0)) * energy_max)
+    fluid_max = int(sim.get("fluid_max", 8000))
+    fluid_mb = round(float(sim.get("fluid", 0.0)) * fluid_max)
+    return (
+        str(template or "")
+        .replace("{progress_pct}", str(round(float(sim.get("progress", 0.0)) * 100)))
+        .replace("{progress_2_pct}", str(round(float(sim.get("progress_2", 0.0)) * 100)))
+        .replace("{energy_pct}", str(round(float(sim.get("energy", 0.0)) * 100)))
+        .replace("{energy_now}", str(energy_now))
+        .replace("{energy_max}", str(energy_max))
+        .replace("{fluid_mb}", str(fluid_mb))
+        .replace("{burn_pct}", str(round(float(sim.get("burn", 0.0)) * 100)))
+        .replace("{power_rate}", str(round(float(sim.get("power_rate", 0)))))
+        .replace("{altitude_y}", str(round(float(sim.get("altitude_y", 64)))))
+    )
+
+
+def _sim_ratio(bind: str, sim: Dict[str, Any]) -> float:
+    if bind == "progress_2":
+        return max(0.0, min(1.0, float(sim.get("progress_2", 0.0))))
+    if bind == "energy":
+        return max(0.0, min(1.0, float(sim.get("energy", 0.0))))
+    if bind == "fluid":
+        return max(0.0, min(1.0, float(sim.get("fluid", 0.0))))
+    if bind == "burn":
+        return max(0.0, min(1.0, float(sim.get("burn", 0.0))))
+    if bind == "altitude_y":
+        return max(0.0, min(1.0, float(sim.get("altitude_y", 64)) / 320.0))
+    return max(0.0, min(1.0, float(sim.get("progress", 0.0))))
+
+
+def render_live_preview(blueprint: Dict[str, Any]) -> Image.Image:
+    """
+    渲染带实时动态遥测态（点亮能量柱、流体波纹、工艺进度、波形、状态灯与读数）的高颜值展示预览图。
+    注意：游戏内 256x256 贴图仍使用静态底图 render_machine_texture(canvas_256=True)。
+    """
+    import math
+
+    img = render_machine_texture(blueprint, canvas_256=False)
+    draw = ImageDraw.Draw(img)
+    meta = blueprint["meta"]
+    theme = get_theme(meta.get("theme", "e1_industrial"))
+    pal = theme["palette"]
+    sim = blueprint.get("simulation") or {"status": "active", "progress": 0.65, "energy": 0.78}
+
+    accent_p = hex_to_rgba(pal["accent_primary"])
+    accent_s = hex_to_rgba(pal["accent_secondary"])
+    border_dim = hex_to_rgba(pal["border_dim"])
+
+    for wg in blueprint.get("widgets", []):
+        wt = wg.get("type")
+        x, y = int(wg.get("x", 0)), int(wg.get("y", 0))
+        w, h = int(wg.get("w", 18)), int(wg.get("h", 18))
+        ratio = _sim_ratio(str(wg.get("bind", "progress")), sim)
+
+        if wt == "energy_bar":
+            seg_h, gap = 3, 1
+            inner_top, inner_bot = y + 2, y + h - 2
+            inner_h = max(1, inner_bot - inner_top)
+            fill_top = inner_bot - round(inner_h * ratio)
+            sy = inner_bot - seg_h
+            while sy >= inner_top:
+                if sy + seg_h > fill_top:
+                    norm = 1.0 - (sy - inner_top) / inner_h
+                    c_hex = pal["energy_low"] if norm < 0.25 else (pal["energy_mid"] if norm < 0.78 else pal["energy_high"])
+                    draw.rectangle([x + 2, sy, x + w - 3, sy + seg_h - 1], fill=hex_to_rgba(c_hex))
+                sy -= seg_h + gap
+            if ratio > 0.01:
+                cy = max(inner_top, min(inner_bot - 1, fill_top))
+                draw.line([(x + 1, cy), (x + w - 2, cy)], fill=accent_s)
+
+        elif wt == "fluid_tank" and ratio > 0.01:
+            inner_w, inner_h = max(1, w - 4), max(1, h - 4)
+            fill_h = max(2, round(inner_h * ratio))
+            base_bot = y + h - 2
+            surf_y = base_bot - fill_h
+            draw.rectangle([x + 2, surf_y, x + w - 3, base_bot - 1], fill=hex_to_rgba(pal["fluid_primary"], 210))
+            for dx in range(inner_w):
+                dy = round(math.sin(dx * 0.65))
+                py = max(y + 2, min(base_bot - 1, surf_y + dy))
+                img.putpixel((x + 2 + dx, py), hex_to_rgba(pal["fluid_secondary"]))
+
+        elif wt == "progress":
+            style = wg.get("style", "chevron_arrow")
+            fill_w = round((w - 4) * ratio)
+            mid_y = y + h // 2
+            if fill_w > 0:
+                draw.rectangle([x + 2, y + h - 4, x + 1 + fill_w, y + h - 3], fill=accent_p)
+            if style == "crusher_jaws":
+                for tx in range(x + 6, x + w - 8, 8):
+                    draw.rectangle([tx, y + 4, tx + 3, y + 6], fill=accent_p)
+                    draw.rectangle([tx + 3, y + h - 8, tx + 6, y + h - 6], fill=accent_s)
+            elif style == "press_piston":
+                stroke = round(ratio * max(1, (h // 2) - 4))
+                draw.rectangle([x + 4, y + 2, x + w - 5, y + 3 + stroke], fill=accent_p)
+                draw.rectangle([x + 4, y + h - 4 - stroke, x + w - 5, y + h - 3], fill=accent_s)
+            elif style == "gear_mesh":
+                for gx in range(x + 5, x + w - 5, 6):
+                    draw.rectangle([gx, mid_y - 3, gx + 2, mid_y - 1], fill=accent_p)
+                    draw.rectangle([gx + 2, mid_y + 1, gx + 4, mid_y + 2], fill=accent_s)
+            elif style == "coil_wind":
+                turns = max(3, (w - 8) // 4)
+                active = round(turns * ratio)
+                start_x = x + max(3, (w - (turns * 4 - 2)) // 2)
+                for i in range(turns):
+                    col = accent_p if i < active else border_dim
+                    draw.rectangle([start_x + i * 4, y + 3, start_x + i * 4 + 1, y + h - 5], fill=col)
+            elif style == "furnace_heat":
+                bars = max(4, (w - 6) // 5)
+                lit = round(bars * ratio)
+                start_x = x + max(3, (w - (bars * 5 - 2)) // 2)
+                for i in range(bars):
+                    col = (hex_to_rgba(pal["energy_high"]) if i > bars * 0.7 else accent_p) if i < lit else border_dim
+                    draw.rectangle([start_x + i * 5, y + 3, start_x + i * 5 + 2, y + h - 6], fill=col)
+            elif style == "alloy_merge":
+                if fill_w > 0:
+                    draw.rectangle([x + 2, mid_y - 1, x + 1 + fill_w, mid_y], fill=accent_p)
+                px = x + 2 + round(0.6 * max(1, w - 8))
+                draw.rectangle([px, mid_y - 2, min(x + w - 3, px + 4), mid_y + 1], fill=accent_s)
+            else:
+                count = max(1, (w - 6) // 6)
+                start_x = x + max(3, (w - (count * 6 - 2)) // 2)
+                for i in range(count):
+                    cx = start_x + i * 6
+                    col = accent_s if i == round(count * ratio) else (accent_p if (i / count) < ratio else border_dim)
+                    draw.rectangle([cx, mid_y - 3, cx + 1, mid_y - 2], fill=col)
+                    draw.rectangle([cx + 2, mid_y - 1, cx + 3, mid_y], fill=col)
+                    draw.rectangle([cx, mid_y + 1, cx + 1, mid_y + 2], fill=col)
+
+        elif wt == "waveform":
+            mid_y = y + h // 2
+            max_amp = max(2, (h // 2) - 3)
+            amp = max(0.15, ratio) * max_amp
+            mode = wg.get("mode", "electric")
+            for dx in range(2, w - 2):
+                if mode == "wind":
+                    v = math.sin(dx * 0.22 + 1.2) * 0.65 + math.sin(dx * 0.55 - 1.5) * 0.35
+                elif mode == "mechanical":
+                    v = 0.75 if math.sin(dx * 0.45 + 0.8) > 0 else -0.75
+                else:
+                    v = math.sin(dx * 0.35 + 1.4) * math.cos(dx * 0.12 - 0.5)
+                py = max(y + 2, min(y + h - 3, mid_y + round(v * amp)))
+                img.putpixel((x + dx, py), accent_p)
+
+        elif wt == "status_beacon":
+            draw.rectangle([x + 2, y + 2, x + 6, y + h - 3], fill=accent_p)
+            draw.rectangle([x + 3, y + 3, x + 4, y + 4], fill=(255, 255, 255, 235))
+            draw.rectangle([x + 9, y + 3, x + w - 3, y + h - 4], fill=accent_p)
+
+        elif wt == "telemetry_text":
+            txt = _format_sim_telemetry(wg.get("format", ""), sim)
+            tone = wg.get("tone", "primary")
+            col_hex = {
+                "accent": pal["accent_primary"],
+                "muted": pal["text_secondary"],
+                "warn": pal["status_warn"],
+            }.get(tone, pal["text_primary"])
+            tw = max(0, len(txt) * 4 - 1)
+            align = wg.get("align", "left")
+            tx = x + (w - tw) // 2 if align == "center" else (x + w - tw if align == "right" else x)
+            draw_pixel_text(img, tx, y + 1, txt, hex_to_rgba(col_hex))
+
+    return img
+
+
 def save_machine_assets(
     blueprint: Dict[str, Any],
     textures_dir: Path,
     previews_dir: Path | None = None,
 ) -> Dict[str, str]:
-    """Generate and write machine 256x256 PNG texture and optional 3x preview PNG."""
+    """Generate and write machine 256x256 PNG texture and optional 3x live-state preview PNG."""
     machine_id = blueprint["meta"]["id"]
     textures_dir.mkdir(parents=True, exist_ok=True)
     tex_path = textures_dir / f"{machine_id}.png"
@@ -651,8 +819,8 @@ def save_machine_assets(
         previews_dir.mkdir(parents=True, exist_ok=True)
         w = int(blueprint["meta"].get("width", 210))
         h = int(blueprint["meta"].get("height", 184))
-        cropped = tex_256.crop((0, 0, w, h))
-        preview_3x = cropped.resize((w * 3, h * 3), resample=Image.Resampling.NEAREST)
+        live = render_live_preview(blueprint)
+        preview_3x = live.resize((w * 3, h * 3), resample=Image.Resampling.NEAREST)
         prev_path = previews_dir / f"{machine_id}_preview.png"
         preview_3x.save(prev_path, format="PNG")
         result["preview"] = str(prev_path)

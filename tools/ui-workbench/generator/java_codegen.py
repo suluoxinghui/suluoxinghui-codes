@@ -312,7 +312,10 @@ def generate_ueg_primitives_java() -> str:
 
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.Util;
+
+import java.util.List;
 
 /**
  * 流浪地球 / UEG 硬科幻工业 UI 绘制原语（Minecraft 1.21.1 Fabric DrawContext）。
@@ -565,6 +568,61 @@ public final class UegPrimitives {
         ctx.drawText(tr, text, 0, 0, color, false);
         ctx.getMatrices().pop();
     }
+
+    /** 鼠标命中区域检测（供能量柱、流体槽、进度器悬停提示卡片使用） */
+    public static boolean isInside(int mouseX, int mouseY, int x, int y, int w, int h) {
+        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    /** 流浪地球 / UEG 风格悬停遥测数据卡片（自动防越界翻转，位于 z = 400f） */
+    public static void drawUegTooltip(
+            DrawContext ctx, TextRenderer tr, int mouseX, int mouseY,
+            int screenW, int screenH, UegTheme theme, List<Text> lines
+    ) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        int maxTextW = 0;
+        for (Text line : lines) {
+            maxTextW = Math.max(maxTextW, tr.getWidth(line));
+        }
+        int padX = 7;
+        int padY = 5;
+        int lineH = 10;
+        int boxW = maxTextW + padX * 2 + 3;
+        int boxH = lines.size() * lineH + padY * 2 - 2;
+
+        int bx = mouseX + 10;
+        int by = mouseY - 12;
+        if (bx + boxW > screenW - 4) {
+            bx = Math.max(4, mouseX - boxW - 10);
+        }
+        if (by + boxH > screenH - 4) {
+            by = Math.max(4, screenH - boxH - 4);
+        }
+        if (by < 4) {
+            by = 4;
+        }
+
+        ctx.getMatrices().push();
+        try {
+            ctx.getMatrices().translate(0.0f, 0.0f, 400.0f);
+            // 深钢半透明底板 + 边框 + 左侧主色竖条
+            ctx.fill(bx, by, bx + boxW, by + boxH, UegTheme.withAlpha(theme.bgOuter(), 0.94f));
+            ctx.fill(bx, by, bx + 2, by + boxH, theme.accentPrimary());
+            ctx.fill(bx, by, bx + boxW, by + 1, theme.borderMid());
+            ctx.fill(bx, by + boxH - 1, bx + boxW, by + boxH, theme.borderMid());
+            ctx.fill(bx + boxW - 1, by, bx + boxW, by + boxH, theme.borderMid());
+            drawCornerBrackets(ctx, bx, by, boxW, boxH, 3, theme.accentSecondary());
+
+            for (int i = 0; i < lines.size(); i++) {
+                int col = (i == 0) ? theme.accentSecondary() : theme.textPrimary();
+                ctx.drawText(tr, lines.get(i), bx + padX + 2, by + padY + i * lineH, col, false);
+            }
+        } finally {
+            ctx.getMatrices().pop();
+        }
+    }
 }
 """
 
@@ -741,6 +799,10 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
             DrawContext context, int left, int top, int mouseX, int mouseY, float delta
     );
 
+    /** 子类可覆写此方法绘制仪表悬停时的 UEG 科技遥测卡片（默认空实现，不与物品 Tooltip 冲突） */
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+    }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         long nowMs = Util.getMeasuringTimeMs();
@@ -769,6 +831,9 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
 
         if (!booting) {
             drawMouseoverTooltip(context, mouseX, mouseY);
+            if (this.focusedSlot == null) {
+                renderUegTooltips(context, this.x, this.y, mouseX, mouseY);
+            }
         }
     }
 }
@@ -922,7 +987,61 @@ def generate_machine_screen_java(blueprint: Dict[str, Any]) -> str:
                 f'        UegPrimitives.drawTelemetryText(context, this.textRenderer, data.format("{fmt}"), left + {x}, top + {y}, {w}, "{align}", {col_expr});'
             )
 
+    tooltip_stmts: List[str] = []
+    for wg in blueprint.get("widgets", []):
+        wt = wg.get("type")
+        x = int(wg.get("x", 0))
+        y = int(wg.get("y", 0))
+        w = int(wg.get("w", 18))
+        h = int(wg.get("h", 18))
+        bind = str(wg.get("bind", "progress"))
+
+        if wt == "energy_bar":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("POWER CORE // 储能监控"),\n'
+                f'                    Text.literal(data.format("{{energy_now}} / {{energy_max}} E ({{energy_pct}}%)")),\n'
+                f'                    Text.literal(data.format("RATE: {{power_rate}} J/t"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "fluid_tank":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("FLUID TANK // 流体储罐"),\n'
+                f'                    Text.literal(data.format("{{fluid_mb}} mB"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "progress":
+            pct_token = "{progress_2_pct}" if bind == "progress_2" else ("{burn_pct}" if bind == "burn" else "{progress_pct}")
+            title_lbl = "CHANNEL B // 通道 B" if bind == "progress_2" else ("COMBUSTION // 燃烧进度" if bind == "burn" else "PROCESS // 工艺进度")
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("{title_lbl}"),\n'
+                f'                    Text.literal(data.format("PROGRESS: {pct_token}%"))\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+        elif wt == "status_beacon":
+            tooltip_stmts.append(
+                f'        if (UegPrimitives.isInside(mouseX, mouseY, left + {x}, top + {y}, {w}, {h})) {{\n'
+                f'            UegPrimitives.drawUegTooltip(context, this.textRenderer, mouseX, mouseY, this.width, this.height, this.theme, List.of(\n'
+                f'                    Text.literal("UEG STATUS // 终端状态"),\n'
+                f'                    Text.literal("STATE: " + data.status().name())\n'
+                f'            ));\n'
+                f'            return;\n'
+                f'        }}'
+            )
+
     body = "\n".join(render_stmts) if render_stmts else "        // 无动态遥测组件"
+    tooltip_body = "\n".join(tooltip_stmts) if tooltip_stmts else "        // 无可悬停遥测仪表"
 
     return f"""package com.annihilation.client.ui.machines;
 
@@ -933,6 +1052,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
+
+import java.util.List;
 
 /**
  * 自动生成自 tools/ui-workbench/blueprints/{mid}.json。
@@ -992,6 +1113,11 @@ public class {pascal}UegScreen<T extends ScreenHandler> extends UegMachineScreen
     @Override
     protected void renderUegWidgets(DrawContext context, int left, int top, int mouseX, int mouseY, float delta) {{
 {body}
+    }}
+
+    @Override
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {{
+{tooltip_body}
     }}
 }}
 """

@@ -522,6 +522,28 @@ def build_all_presets() -> List[Dict[str, Any]]:
         input_role="ingot",
     ))
 
+    presets.append(_e2_dual_lane_machine(
+        machine_id="gear_cutter_mk2",
+        name_zh="齿轮加工机 Mk.II",
+        code="GEARCUT-02",
+        serial="UEG-GC2-12",
+        desc="E2 双通道数控齿轮加工机（2 并行精密切削）",
+        progress_style="gear_mesh",
+        chamber_label="DUAL MILLING // 2X",
+        input_role="ingot",
+    ))
+
+    presets.append(_e2_dual_lane_machine(
+        machine_id="coil_former_mk2",
+        name_zh="线圈成型器 Mk.II",
+        code="COILFRM-02",
+        serial="UEG-CF2-13",
+        desc="E2 双通道高速线圈成型器（2 并行电磁绕制）",
+        progress_style="coil_wind",
+        chamber_label="DUAL WINDING // 2X",
+        input_role="ingot",
+    ))
+
     # 7. 电炉 Mk.I
     presets.append(_base_blueprint(
         machine_id="electric_furnace_mk1",
@@ -591,9 +613,9 @@ def build_all_presets() -> List[Dict[str, Any]]:
             {"id": "fluid_panel", "type": "panel", "x": 14, "y": 27, "w": 52, "h": 62, "chamfer": 3, "brackets": True, "label": "STEAM"},
             {"id": "turbine_panel", "type": "panel", "x": 70, "y": 27, "w": 90, "h": 62, "chamfer": 3, "brackets": True, "label": "TURBINE CORE"},
             {"id": "power_panel", "type": "panel", "x": 164, "y": 27, "w": 32, "h": 62, "chamfer": 3, "brackets": True, "label": "PWR"},
-            {"id": "steam_tank", "type": "fluid_tank", "x": 20, "y": 38, "w": 16, "h": 42, "bind": "fluid"},
+            {"id": "steam_tank", "type": "fluid_tank", "x": 20, "y": 38, "w": 16, "h": 38, "bind": "fluid"},
             {"id": "slot_fluid_in", "type": "slot", "x": 42, "y": 48, "w": 18, "h": 18, "slot_index": 0, "role": "fluid", "label": "CELL"},
-            {"id": "steam_val", "type": "telemetry_text", "x": 18, "y": 81, "w": 44, "h": 7, "format": "{fluid_mb} MB", "tone": "accent", "bind": "fluid"},
+            {"id": "steam_val", "type": "telemetry_text", "x": 18, "y": 80, "w": 44, "h": 7, "format": "{fluid_mb} MB", "tone": "accent", "bind": "fluid"},
             {"id": "progress_turbine", "type": "progress", "x": 78, "y": 39, "w": 74, "h": 14, "style": "chevron_arrow", "bind": "fluid"},
             {"id": "wave_turbine", "type": "waveform", "x": 78, "y": 56, "w": 74, "h": 18, "bind": "fluid", "mode": "electric"},
             {"id": "out_rate", "type": "telemetry_text", "x": 78, "y": 77, "w": 74, "h": 8, "align": "center", "format": "OUT +{power_rate} J/T", "tone": "accent", "bind": "power_rate"},
@@ -690,6 +712,80 @@ def build_all_presets() -> List[Dict[str, Any]]:
     ))
 
     return presets
+
+
+def create_from_archetype(
+    archetype: str,
+    machine_id: str,
+    name_zh: str,
+    code: str | None = None,
+    theme_id: str | None = None,
+    width: int = 210,
+    height: int = 184,
+) -> Dict[str, Any]:
+    """根据模板原型生成一台可直接编辑的新机器蓝图（供工作台新建向导使用）。"""
+    clean_code = (code or machine_id.upper())[:12]
+    presets_by_id = {bp["meta"]["id"]: bp for bp in build_all_presets()}
+
+    if archetype == "blank":
+        bp = _base_blueprint(
+            machine_id=machine_id,
+            name_zh=name_zh or machine_id,
+            code=clean_code,
+            theme=theme_id or "e2_electric",
+            era_badge="E2 // CUSTOM",
+            serial="UEG-CUS-99",
+            description="自定义 UEG 机器界面",
+            widgets=[
+                {
+                    "id": "main_panel",
+                    "type": "panel",
+                    "x": 14,
+                    "y": 27,
+                    "w": 182,
+                    "h": 62,
+                    "chamfer": 3,
+                    "brackets": True,
+                    "label": "PROCESS MODULE",
+                }
+            ],
+        )
+    else:
+        source_map = {
+            "e1_single": "crusher_mk1",
+            "e2_dual": "crusher_mk2",
+            "e2_alloy": "alloy_smelter_mk1",
+            "e2_generator": "thermal_generator",
+            "e2_steam": "steam_generator",
+            "e2_aero": "wind_generator",
+        }
+        src = presets_by_id.get(source_map.get(archetype, "crusher_mk1"), presets_by_id["crusher_mk1"])
+        bp = json.loads(json.dumps(src))
+        bp["meta"]["id"] = machine_id
+        bp["meta"]["name_zh"] = name_zh or machine_id
+        bp["meta"]["code"] = clean_code
+        bp["meta"].pop("legacy_id", None)
+        if theme_id:
+            bp["meta"]["theme"] = theme_id
+
+    if width == 176 and height == 166:
+        bp["meta"]["width"] = 176
+        bp["meta"]["height"] = 166
+        for wg in bp["widgets"]:
+            if wg["type"] == "player_inventory":
+                wg["x"], wg["y"] = 7, 83
+            elif wg["type"] == "divider_band":
+                wg["x"], wg["y"], wg["w"] = 7, 73, 162
+            elif wg["type"] == "status_beacon":
+                wg["x"], wg["y"] = 142, 7
+            else:
+                wg["x"] = max(6, min(176 - int(wg["w"]) - 6, int(wg["x"])))
+                wg["y"] = max(6, min(166 - int(wg["h"]) - 6, int(wg["y"])))
+    else:
+        bp["meta"]["width"] = width
+        bp["meta"]["height"] = height
+
+    return bp
 
 
 def write_all_presets(blueprints_dir: Path, overwrite: bool = False) -> List[Path]:

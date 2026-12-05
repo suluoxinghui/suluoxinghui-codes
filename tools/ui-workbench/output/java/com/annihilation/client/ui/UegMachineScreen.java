@@ -169,6 +169,10 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
             DrawContext context, int left, int top, int mouseX, int mouseY, float delta
     );
 
+    /** 子类可覆写此方法绘制仪表悬停时的 UEG 科技遥测卡片（默认空实现，不与物品 Tooltip 冲突） */
+    protected void renderUegTooltips(DrawContext context, int left, int top, int mouseX, int mouseY) {
+    }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         long nowMs = Util.getMeasuringTimeMs();
@@ -197,6 +201,9 @@ public abstract class UegMachineScreen<T extends ScreenHandler> extends HandledS
 
         if (!booting) {
             drawMouseoverTooltip(context, mouseX, mouseY);
+            if (this.focusedSlot == null) {
+                renderUegTooltips(context, this.x, this.y, mouseX, mouseY);
+            }
         }
     }
 }

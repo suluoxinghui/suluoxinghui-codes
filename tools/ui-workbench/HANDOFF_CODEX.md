@@ -40,10 +40,14 @@
 | `e4_fusion` | E4 聚变（预留） | `#66E0FF` 等离子青白 | 托卡马克磁约束终端 |
 | `e6_annihilation` | E6 湮灭（预留） | `#FF2E43` MOSS 告警红 | 终局反物质 / 湮灭反应腔 |
 
-### 2.3 UEG-ML 动效语言规范（`generator/motion_lang.py` ↔ `UegMotion.java` ↔ `motion_runtime.js`）
+### 2.3 UEG-ML 动效语言与渲染规范（`generator/motion_lang.py` ↔ `UegMotion.java` ↔ `motion_runtime.js`）
 前端预览引擎与 MC 1.21.1 Java 运行时共享 **1:1 一致的数学公式**：
-- **开机自检模式（`BootMode`）**：`SCAN_REVEAL`（扫描光束自上而下展开）、`CENTER_EXPAND`（中轴展开）、`TELEMETRY_LOCK`（四角准星收敛锁定）、`NONE`（无动画），默认 240~300ms + `ease_out_expo` + 角标锁定闪光。
-- **环境微动态**：低透明度水平扫描线周期下移。
+- **开机自检模式（`BootMode`）**：`SCAN_REVEAL`（全息扫描遮罩 + 亮光束自上而下展开）、`CENTER_EXPAND`（对称全息百叶展开）、`TELEMETRY_LOCK`（淡出暗幕 + 外扩四角准星收敛锁定）、`NONE`（无动画），默认 240~300ms + `ease_out_expo` + 角标锁定闪光。
+  - **重要实现红线**：`UegMachineScreen` 严禁使用 `enableScissor` / `disableScissor`（防止跨帧 OpenGL Scissor 泄漏导致屏外黑屏，同时确保 `z = 320f` 的全息遮罩能同步覆盖 3D 槽位物品与数字）；统一按单帧时间戳 `frameNowMs` 计算，且仅首次打开触发开机动画（`bootedOnce`）。
+- **遥测字体与悬停交互**：
+  - `UegPrimitives.drawTelemetryText` 默认以 `0.75f` 紧凑缩放并在超宽时自动适配至 `0.5f`，避免游戏内文字压槽或溢出边框；
+  - `UegMachineScreen.render` 自动在非开机期为 `focusedSlot` 绘制 `drawSlotBrackets`（`z = 300f`），并在悬停能量柱/蒸汽罐/进度器/状态灯时通过 `renderUegTooltips` 绘制 `drawUegTooltip` 流浪地球科技卡片（`z = 400f`）。
+- **环境微动态**：低透明度水平扫描线限定在 `top + 22 .. top + height - 8` 与 `left + 6 .. left + width - 6` 内循环下移，不越过顶栏与 45° 切角。
 - **差异化工艺进度器（7 种 `style`）**：
   - `chevron_arrow`（斜切 `>>>` 逐段扫光）
   - `crusher_jaws`（上下双齿高速啮合）
@@ -64,13 +68,15 @@ tools/ui-workbench/
 ├── HANDOFF_CODEX.md                    # 本文档：Codex 工程交付说明与标准
 ├── start-workbench.bat                 # Windows 一键启动工作台（端口 8765）
 ├── server.py                           # 本地轻量 HTTP API 与静态服务（Python stdlib）
-├── blueprints/                         # E1~E2 全部 11 台机器声明式蓝图 JSON（主编辑源）
+├── blueprints/                         # E1~E2 全部 13 台机器声明式蓝图 JSON（主编辑源）
 │   ├── crusher_mk1.json                # E1 粉碎机 Mk.I (1 并行, crusher_jaws)
 │   ├── plate_press_mk1.json            # E1 板材压制机 Mk.I (1 并行, press_piston)
 │   ├── gear_cutter_mk1.json            # E1 齿轮加工机 Mk.I (1 并行, gear_mesh)
 │   ├── coil_former_mk1.json            # E1 线圈成型器 Mk.I (1 并行, coil_wind)
 │   ├── crusher_mk2.json                # E2 粉碎机 Mk.II (2 并行 + 能量柱)
 │   ├── plate_press_mk2.json            # E2 板材压制机 Mk.II (2 并行 + 能量柱)
+│   ├── gear_cutter_mk2.json            # E2 齿轮加工机 Mk.II (2 并行 + 能量柱)
+│   ├── coil_former_mk2.json            # E2 线圈成型器 Mk.II (2 并行 + 能量柱)
 │   ├── electric_furnace_mk1.json       # E2 电炉 Mk.I (电弧热辐射 + 波形 + 能量柱)
 │   ├── alloy_smelter_mk1.json          # E2 合金冶炼炉 Mk.I (3 输入汇流 + 能量柱)
 │   ├── steam_generator.json            # E2 蒸汽发电机 (蒸汽流体柱 + 涡轮波形 + 能量柱)
@@ -79,10 +85,12 @@ tools/ui-workbench/
 ├── generator/
 │   ├── themes.py                       # E1~E6 主题色票与几何规范
 │   ├── motion_lang.py                  # UEG-ML 动效语言规范与 DSL 格式化
-│   ├── presets.py                      # 11 台预设模板生成器
-│   ├── texture_gen.py                  # Pillow 像素级 256×256 底图 + 公共精灵图集生成引擎
+│   ├── presets.py                      # 13 台预设模板与 7 套新建原型工厂
+│   ├── linter.py                       # 蓝图碰撞/槽位索引/越界体检器
+│   ├── texture_gen.py                  # Pillow 像素级 256×256 底图 + 动态预览图 + 图集生成引擎
 │   ├── java_codegen.py                 # MC 1.21.1 Fabric Java 运行时库与机器 Screen 生成器
 │   └── build_all.py                    # 批量构建 CLI（生成全部素材、代码与总览图）
+├── tests/test_workbench.py             # 单元测试与 HTTP API 端到端集成测试
 ├── web/                                # 可视化工作台前端（HTML/CSS/JS）
 └── output/                             # 已生成的全套成品（不触碰 src/）
     ├── assets/annihilation/textures/gui/

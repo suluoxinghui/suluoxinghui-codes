@@ -356,7 +356,100 @@ window.UegMotionRuntime = (() => {
     ctx.fillRect(x + 9, y + 3, Math.max(2, w - 11), Math.max(2, h - 6));
   }
 
-  function renderFrame({ ctx, baseImage, blueprint, theme, sim, bootStartMs, nowMs, hoveredWidget, selectedId, showGrid, showBounds }) {
+  // 槽位物品模拟像素小图标（在工作台开启「模拟物品」时渲染，用于检查数字是否遮挡文字）
+  const MOCK_ITEMS = {
+    ore: { fill: "#7d8794", speck: "#e6a455", count: "27" },
+    fuel: { fill: "#282c34", speck: "#ff7a1a", count: "32" },
+    ingot: { fill: "#c9d4e0", speck: "#ffffff", count: "16" },
+    output: { fill: "#72d8ff", speck: "#e6faff", count: "64" },
+    catalyst: { fill: "#d93648", speck: "#ff8c9a", count: "8" },
+    fluid: { fill: "#4ac8f5", speck: "#dcf8ff", count: "4" },
+    input: { fill: "#9da9b8", speck: "#ffd166", count: "32" },
+  };
+
+  function drawMockItem(ctx, wg) {
+    const style = MOCK_ITEMS[wg.role] || MOCK_ITEMS.input;
+    const ix = wg.x + 3;
+    const iy = wg.y + 3;
+    ctx.fillStyle = style.fill;
+    ctx.fillRect(ix + 1, iy + 2, 10, 8);
+    ctx.fillRect(ix + 2, iy + 1, 8, 10);
+    ctx.fillStyle = style.speck;
+    ctx.fillRect(ix + 3, iy + 3, 2, 2);
+    ctx.fillRect(ix + 7, iy + 5, 2, 2);
+    // Stack count at bottom-right matching MC 16x16 slot layout
+    const cnt = style.count;
+    const tw = cnt.length * 4 - 1;
+    drawPixelText(ctx, cnt, wg.x + 17 - tw + 1, wg.y + 11, tw, "left", "#000000");
+    drawPixelText(ctx, cnt, wg.x + 17 - tw, wg.y + 10, tw, "left", "#ffffff");
+  }
+
+  function drawUegTooltipOverlay(ctx, wg, mousePx, mousePy, w, h, pal, sim) {
+    let lines = [];
+    if (wg.type === "energy_bar") {
+      const enNow = Math.round((sim.energy || 0) * (sim.energy_max || 30000));
+      lines = [
+        "POWER CORE",
+        `${enNow}/${sim.energy_max || 30000} E`,
+        `RATE: ${Math.round(sim.power_rate || 0)} J/T`,
+      ];
+    } else if (wg.type === "fluid_tank") {
+      const mb = Math.round((sim.fluid || 0) * (sim.fluid_max || 8000));
+      lines = ["STEAM TANK", `${mb}/${sim.fluid_max || 8000} MB`];
+    } else if (wg.type === "progress") {
+      const pct = Math.round(getBoundRatio(wg.bind, sim) * 100);
+      lines = ["PROCESS", `${wg.style || "CHEVRON"} ${pct}%`];
+    } else if (wg.type === "status_beacon") {
+      lines = ["UEG STATUS", `STATE: ${String(sim.status || "active").toUpperCase()}`];
+    } else if (wg.type === "slot") {
+      lines = [
+        `SLOT #${wg.slot_index ?? 0} ${String(wg.role || "INPUT").toUpperCase()}`,
+        `MC (${wg.x + 1},${wg.y + 1})`,
+      ];
+    } else {
+      return;
+    }
+
+    const maxChars = Math.max(...lines.map((l) => l.length));
+    const boxW = maxChars * 4 + 10;
+    const boxH = lines.length * 7 + 6;
+    let bx = mousePx + 6;
+    let by = mousePy - boxH - 4;
+    if (bx + boxW > w - 2) bx = Math.max(2, mousePx - boxW - 6);
+    if (by < 2) by = Math.min(h - boxH - 2, mousePy + 8);
+
+    ctx.fillStyle = hexToRgba(pal.bg_outer, 0.94);
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.fillStyle = pal.accent_primary;
+    ctx.fillRect(bx, by, 2, boxH);
+    ctx.strokeStyle = pal.border_mid;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    drawCornerBrackets(ctx, bx, by, boxW, boxH, 3, pal.accent_secondary);
+
+    lines.forEach((line, i) => {
+      drawPixelText(ctx, line, bx + 5, by + 3 + i * 7, boxW - 8, "left", i === 0 ? pal.accent_secondary : pal.text_primary);
+    });
+  }
+
+  function renderFrame({
+    ctx,
+    baseImage,
+    blueprint,
+    theme,
+    sim,
+    bootStartMs,
+    nowMs,
+    hoveredWidget,
+    selectedId,
+    showGrid,
+    showBounds,
+    showMockItems,
+    showSlotCoords,
+    snapGuides,
+    mousePos,
+    resizableSelected,
+  }) {
     const w = blueprint.meta.width || 210;
     const h = blueprint.meta.height || 184;
     const pal = theme.palette;
@@ -406,6 +499,14 @@ window.UegMotionRuntime = (() => {
           drawPixelText(ctx, text, wg.x, wg.y, wg.w, wg.align || "left", toneColor);
           break;
         }
+        case "slot":
+          if (showMockItems) {
+            drawMockItem(ctx, wg);
+          }
+          if (showSlotCoords) {
+            drawPixelText(ctx, `#${wg.slot_index ?? 0}`, wg.x + 1, wg.y + 1, 16, "left", "#ffd166");
+          }
+          break;
         default:
           break;
       }
@@ -482,11 +583,19 @@ window.UegMotionRuntime = (() => {
       ctx.fillRect(x, y, ww, hh);
     }
 
-    // 6. Editor overlays (grid, bounds, selected widget highlight)
+    // 6. Editor overlays (grid, snap guides, bounds, selected widget highlight & resize handle)
     if (showGrid) {
       ctx.fillStyle = "rgba(120, 195, 255, 0.08)";
       for (let gx = 0; gx < w; gx += 10) ctx.fillRect(gx, 0, 1, h);
       for (let gy = 0; gy < h; gy += 10) ctx.fillRect(0, gy, w, 1);
+    }
+
+    if (snapGuides && snapGuides.length) {
+      ctx.fillStyle = "rgba(255, 122, 26, 0.78)";
+      for (const g of snapGuides) {
+        if (g.axis === "x") ctx.fillRect(g.pos, 0, 1, h);
+        else ctx.fillRect(0, g.pos, w, 1);
+      }
     }
 
     if (showBounds) {
@@ -505,7 +614,16 @@ window.UegMotionRuntime = (() => {
       const sel = (blueprint.widgets || []).find((item) => item.id === selectedId);
       if (sel) {
         drawCornerBrackets(ctx, sel.x - 1, sel.y - 1, sel.w + 2, sel.h + 2, 4, "#FFB347");
+        if (resizableSelected) {
+          ctx.fillStyle = "#FFB347";
+          ctx.fillRect(sel.x + sel.w - 3, sel.y + sel.h - 3, 4, 4);
+        }
       }
+    }
+
+    // 7. Live UEG hover tooltip preview (matches UegPrimitives.drawUegTooltip in MC)
+    if (!booting && hoveredWidget && mousePos && motion.hover?.tooltip_accent_bar !== false) {
+      drawUegTooltipOverlay(ctx, hoveredWidget, mousePos.px, mousePos.py, w, h, pal, sim);
     }
   }
 
